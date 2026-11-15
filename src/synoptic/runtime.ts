@@ -1,5 +1,6 @@
 import {DecodeWorker} from './DecodeWorker';
 import {checkModelTime} from './futurecast';
+import {checkGfsTime,GFS_MAX_RUN_AGE} from './gfs';
 import { publishedTimes, imageRequest, services } from '../current-weather/public-imagery';
 import type { Map as WeatherMap } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
@@ -17,7 +18,13 @@ export class SynopticRuntime {
  disconnect(){this.abort?.abort();this.gridWorker.destroy();this.glmWorker.destroy();this.gridCache.clear();this.glmCache=null;++this.generation;if(this.timer)clearInterval(this.timer);if(this.moveTimer)clearTimeout(this.moveTimer);this.map?.off('moveend',this.move);this.clear();this.map=null;}
  private move=()=>{if(this.moveTimer)clearTimeout(this.moveTimer);this.moveTimer=setTimeout(()=>{if(this.product&&(this.product.kind==='grid'||this.snapshot.settings.background!=='none'))void this.loadFrame(this.snapshot.index);},450);};
  select(product:Product|null,settings:SceneSettings){const changed=product?.id!==this.product?.id;this.product=product;if(changed){this.gridCache.clear();this.glmCache=null;this.abort?.abort();++this.generation;this.clear();this.emit({...emptyPack(),productId:product?.id??null,settings,status:product?'Waiting for map…':'OFF'});if(product&&this.map)void this.refresh();}else{
-   const prev=this.snapshot.settings;this.emit({settings});
+   const prev=this.snapshot.settings;
+   if(prev.forecastModel!==settings.forecastModel&&product?.family==='futurecast'){
+    this.abort?.abort();this.gridCache.clear();this.clear();
+    this.emit({settings,frames:[],index:0,payload:null,backgroundPayload:null,status:'Changing NOAA forecast model…'});
+    if(this.map)void this.refresh();return;
+   }
+   this.emit({settings});
    if(prev.opacity!==settings.opacity||prev.contours!==settings.contours||prev.storm!==settings.storm||prev.labels!==settings.labels)this.apply();
   }}
  private removeChannel(channel:string){const m=this.map;if(!m)return;for(const id of this.imageIds.filter(x=>x.includes(`-${channel}-`))){if(m.getLayer(id))m.removeLayer(id);if(m.getSource(id))m.removeSource(id);}this.imageIds=this.imageIds.filter(x=>!x.includes(`-${channel}-`));}
@@ -33,7 +40,7 @@ export class SynopticRuntime {
   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('Weather image failed to render')),15000);const cancel=()=>finish(new DOMException('Cancelled','AbortError'));const loaded=(e:{sourceId?:string;isSourceLoaded?:boolean})=>{if(e.sourceId===id&&e.isSourceLoaded)finish();};let settled=false;const finish=(e?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);m.off('sourcedata',loaded);signal.removeEventListener('abort',cancel);if(e){if(m.getLayer(id))m.removeLayer(id);if(m.getSource(id))m.removeSource(id);this.imageIds=this.imageIds.filter(x=>x!==id);reject(e);}else resolve();};m.on('sourcedata',loaded);signal.addEventListener('abort',cancel,{once:true});try{if(signal.aborted){cancel();return;}m.addSource(id,{type:'image',url:payload.image!,coordinates:payload.coordinates as [[number,number],[number,number],[number,number],[number,number]]});m.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':0,'raster-fade-duration':0,'raster-resampling':this.snapshot.productId==='mrms-type'?'nearest':'linear'}},m.getLayer('rbrwx-county-boundary')?'rbrwx-county-boundary':undefined);}catch(e){finish(e as Error);}});
   if(signal.aborted)return;for(const old of this.imageIds.filter(x=>x!==id&&x.includes(`-${channel}-`))){if(m.getLayer(old))m.removeLayer(old);if(m.getSource(old))m.removeSource(old);}this.imageIds=this.imageIds.filter(x=>!x.includes(`-${channel}-`)||x===id);m.setPaintProperty(id,'raster-opacity',this.snapshot.settings.opacity);
  }
- async refresh(){this.glmCache=null;const p=this.product;if(!p||!this.map)return;if(p.kind==='grid'){const abort=new AbortController();this.abort?.abort();this.abort=abort;try{this.emit({status:'Discovering NOAA frames…'});const frames=await gridFrames(p,abort.signal);if(abort.signal.aborted)return;if(!frames.length)throw Error('No fresh published frames');const initial=p.family==='futurecast'?Math.max(0,frames.findIndex(f=>f.time>=Date.now())):frames.length-1;this.emit({frames,index:initial});await this.loadFrame(initial);}catch(e){if(!abort.signal.aborted){this.clear();this.emit({payload:null,backgroundPayload:null,status:`UNAVAILABLE · ${String(e)}`});}}}else await this.loadFrame(0);}
+ async refresh(){this.glmCache=null;const p=this.product;if(!p||!this.map)return;if(p.kind==='grid'){const abort=new AbortController();this.abort?.abort();this.abort=abort;try{this.emit({status:'Discovering NOAA frames…'});const frames=await gridFrames(p,abort.signal,this.snapshot.settings.forecastModel??'hrrr');if(abort.signal.aborted)return;if(!frames.length)throw Error('No fresh published frames');const initial=p.family==='futurecast'?Math.max(0,frames.findIndex(f=>f.time>=Date.now())):frames.length-1;this.emit({frames,index:initial});await this.loadFrame(initial);}catch(e){if(!abort.signal.aborted){this.clear();this.emit({payload:null,backgroundPayload:null,status:`UNAVAILABLE · ${String(e)}`});}}}else await this.loadFrame(0);}
  async loadFrame(index:number){const p=this.product,map=this.map;if(!p||!map)return;this.abort?.abort();const abort=new AbortController();this.abort=abort;const gen=++this.generation;this.emit({status:'Loading official weather…'});
   try{let payload:Payload;
    if(p.kind==='manual')payload={time:null,expires:null,note:'OPERATOR FORECAST · manually positioned objects'};
@@ -48,15 +55,16 @@ export class SynopticRuntime {
     }else payload={...this.glmCache,time:end,data:{type:'FeatureCollection',features}};
    }
    else if(p.kind==='grid'){
-    const frame=this.snapshot.frames[index];if(!frame)throw Error('Frame not in published timeline');if(Date.now()-(frame.runTime??frame.time)>p.ageMinutes*60000)throw Error('Selected frame expired');
+    const frame=this.snapshot.frames[index];if(!frame)throw Error('Frame not in published timeline');if(Date.now()-(frame.runTime??frame.time)>(p.family==='futurecast'&&this.snapshot.settings.forecastModel==='gfs'?GFS_MAX_RUN_AGE:p.ageMinutes*60000))throw Error('Selected frame expired');
     const b=map.getBounds(),west=Math.max(-180,b.getWest()),east=Math.min(180,b.getEast()),south=Math.max(-80,b.getSouth()),north=Math.min(80,b.getNorth());if(west>=east)throw Error('Move map into data coverage');
     const cacheKey=[p.id,frame.key,frame.time,west,south,east,north,map.getCanvas().width,map.getCanvas().height].join(':');const cached=this.gridCache.get(cacheKey);if(cached){payload=cached;}else{
     const width=640,height=Math.min(720,Math.max(200,Math.round(640*map.getCanvas().height/Math.max(1,map.getCanvas().width)))),bytes=await gridBytes(p,frame,abort.signal);
     const result=await this.gridWorker.run<{rgba:Uint8ClampedArray;width:number;height:number;time:number;validTime:number;data?:FeatureCollection}>({bytes,product:p,bounds:[west,south,east,north],width,height},abort.signal,[bytes]);
-    checkModelTime(p,frame,result.time,result.validTime);
+    if(p.family==='futurecast'&&this.snapshot.settings.forecastModel==='gfs')checkGfsTime(frame,result.time,result.validTime);else checkModelTime(p,frame,result.time,result.validTime);
     if(p.family!=='futurecast'&&Math.abs(result.time-frame.time)>60000)throw Error('GRIB reference time does not match advertised frame');
     const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(result.rgba),width,height),0,0);
-    payload={data:result.data,time:p.family==='futurecast'?result.validTime:result.time,timeLabel:p.family==='futurecast'?`HRRR RUN ${new Date(result.time).toISOString().slice(5,16).replace('T',' ')}Z · F${String(frame.forecastHour).padStart(2,'0')} · VALID`:undefined,expires:result.time+p.ageMinutes*60000,image:canvas.toDataURL(),coordinates:[[west,north],[east,north],[east,south],[west,south]],legend:legendFor(p),note:p.family==='futurecast'?`HRRR MODEL FORECAST · run ${new Date(result.time).toISOString()} · valid ${new Date(result.validTime).toISOString()}`:p.id.startsWith('urma')?'URMA delayed analysis · not live observations':p.title};
+    const modelLabel=this.snapshot.settings.forecastModel==='gfs'?'GFS':'HRRR';
+     payload={data:result.data,time:p.family==='futurecast'?result.validTime:result.time,timeLabel:p.family==='futurecast'?`${modelLabel} RUN ${new Date(result.time).toISOString().slice(5,16).replace('T',' ')}Z · F${String(frame.forecastHour).padStart(2,'0')} · VALID`:undefined,expires:result.time+(p.family==='futurecast'&&modelLabel==='GFS'?GFS_MAX_RUN_AGE:p.ageMinutes*60000),image:canvas.toDataURL(),coordinates:[[west,north],[east,north],[east,south],[west,south]],legend:legendFor(p),note:p.family==='futurecast'?`${modelLabel} MODEL FORECAST · run ${new Date(result.time).toISOString()} · valid ${new Date(result.validTime).toISOString()}`:p.id.startsWith('urma')?'URMA delayed analysis · not live observations':p.title};
     this.gridCache.set(cacheKey,payload);if(this.gridCache.size>12)this.gridCache.delete(this.gridCache.keys().next().value!);}
    }else payload=await vectorPayload(p,abort.signal);
    if(abort.signal.aborted||gen!==this.generation)return;if(payload.expires!==null&&payload.expires<=Date.now())throw Error('Product expired during load');

@@ -1,4 +1,5 @@
 import {discoverHrrr} from './futurecast';
+import {discoverGfs} from './gfs';
 import type { Feature } from 'geojson';
 import type { Frame, Payload, Product, WeatherObject } from './model';
 export async function response(url:string,signal:AbortSignal) {const r=await fetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(30000)]),credentials:'omit',cache:'no-store'});if(!r.ok)throw Error(`Provider HTTP ${r.status}`);return r;}
@@ -25,8 +26,8 @@ export async function keys(bucket:string,prefix:string,signal:AbortSignal):Promi
 }
 export const BUCKETS={rtma:'https://noaa-rtma-pds.s3.amazonaws.com/',urma:'https://noaa-urma-pds.s3.amazonaws.com/',mrms:'https://noaa-mrms-pds.s3.amazonaws.com/',glm:'https://noaa-goes19.s3.amazonaws.com/'};
 const day=(time:number)=>new Date(time).toISOString().slice(0,10).replaceAll('-','');
-export async function gridFrames(p:Product,signal:AbortSignal):Promise<Frame[]> {
- if(p.family==='futurecast')return discoverHrrr(signal);
+export async function gridFrames(p:Product,signal:AbortSignal,forecastModel:'hrrr'|'gfs'='hrrr'):Promise<Frame[]> {
+ if(p.family==='futurecast')return forecastModel==='gfs'?discoverGfs(signal):discoverHrrr(signal);
  const type=p.family==='mrms'?'mrms':p.id.startsWith('urma')?'urma':'rtma',bucket=BUCKETS[type];
  const dates=[day(Date.now()),day(Date.now()-86400000)];
  const lists=await Promise.all(dates.map(d=>keys(bucket,type==='mrms'?`CONUS/${p.field}/${d}/`:`${type}2p5.${d}/`,signal)));
