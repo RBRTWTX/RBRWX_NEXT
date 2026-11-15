@@ -30,7 +30,7 @@ export function ResizeBox({history,box,edit,textOnly=false,label,children,classN
  setSafeY(y??null);setBlocked(y===undefined);};check();const timer=setInterval(check,200);return()=>clearInterval(timer);},[avoidCollisions,box.x,box.y,box.width,box.height]);
  return <div ref={ref} className={`wx-resize-box ${className}`} style={{...style,visibility:avoidCollisions&&blocked?'hidden':undefined,left:`${box.x}%`,top:`${safeY??box.y}%`,width:`${box.width}%`,height:box.height===undefined?undefined:`${box.height}%`,'--box-font-scale':box.fontScale??1} as CSSProperties}
  onContextMenu={e=>{if(!edit)return;e.preventDefault();e.stopPropagation();setControls(v=>!v);}}
- onPointerDown={e=>{if(!edit||e.button!==0||(e.target as HTMLElement).isContentEditable||(e.target as HTMLElement).closest('.wx-inline-controls'))return;const edge=(e.target as HTMLElement).dataset.edge??'';drag.current={box:{...box,y:safeY??box.y},x:e.clientX,y:e.clientY,edge,canvas:ref.current!.parentElement!.getBoundingClientRect(),rect:ref.current!.getBoundingClientRect(),text:textOnly||e.altKey};e.stopPropagation();}}
+ onPointerDown={e=>{if(!edit||e.button!==0||(e.target as HTMLElement).isContentEditable||(e.target as HTMLElement).closest('[data-inline-text="true"], .wx-inline-controls'))return;const edge=(e.target as HTMLElement).dataset.edge??'';drag.current={box:{...box,y:safeY??box.y},x:e.clientX,y:e.clientY,edge,canvas:ref.current!.parentElement!.getBoundingClientRect(),rect:ref.current!.getBoundingClientRect(),text:textOnly||e.altKey};e.stopPropagation();}}
  onPointerMove={e=>{const d=drag.current;if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>3){e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.setPointerCapture(e.pointerId);edit?.(resizeBox(d.box,e.clientX-d.x,e.clientY-d.y,d.edge,d.canvas,d.rect,d.text));}}}
  onPointerUp={e=>{drag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
  onPointerCancel={()=>{drag.current=null;}} onLostPointerCapture={()=>{drag.current=null;}}>
@@ -39,7 +39,7 @@ export function ResizeBox({history,box,edit,textOnly=false,label,children,classN
  <label>Text size<input aria-label={`${label} text size`} type="range" min="25" max="400" value={Math.round((box.fontScale??1)*100)} onChange={e=>edit({...box,fontScale:Number(e.target.value)/100})}/></label>
  <label>Width<input aria-label={`${label} width`} type="range" min="10" max={100-box.x} value={box.width} onChange={e=>edit({...box,width:Number(e.target.value)})}/></label>
  {history&&<EditHistory act={history}/>}
- <span>Double-click text to edit. Drag edges to resize; Alt-drag sizes text.</span><button type="button" onClick={()=>setControls(false)}>Done</button>
+ <span>Click text to edit. Right-click for size and position controls; Alt-drag sizes text.</span><button type="button" onClick={()=>setControls(false)}>Done</button>
  </div>}
  {edit&&['nw','n','ne','e','se','s','sw','w'].map(edge=><button key={edge} type="button" className={`wx-edge wx-edge-${edge}`} data-edge={edge} aria-label={`Resize ${label} ${edge}`} title={textOnly?'Drag to size text':'Drag side to change width; corner to scale. Alt-drag sizes text.'}
  onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const r=ref.current!;edit(resizeBox(box,e.key==='ArrowLeft'?-4:e.key==='ArrowRight'?4:0,e.key==='ArrowUp'?-4:e.key==='ArrowDown'?4:0,edge,r.parentElement!.getBoundingClientRect(),r.getBoundingClientRect(),textOnly||e.altKey));}}/>)}
