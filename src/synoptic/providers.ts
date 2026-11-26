@@ -14,6 +14,24 @@ export function timestamp(raw:unknown):number|null {
  const value=Date.parse(String(raw));return Number.isFinite(value)?value:null;
 }
 function getTime(p:Record<string,unknown>,names:string[]){for(const n of names){const v=Object.entries(p).find(([key])=>key.toLowerCase()===n.toLowerCase())?.[1],t=timestamp(v);if(t!==null)return t;}return null;}
+/** WPC ERO ArcGIS issue/start/end timestamp strings are UTC, even without Z. */
+export function wpcEroUtcTime(value:unknown):number|null{
+ if(typeof value==='number')return Number.isFinite(value)&&value>=1e12?value:null;
+ if(typeof value!=='string')return null;
+ const raw=value.trim();
+ const ymd=/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|UTC|[+-]\d{2}:?\d{2})?$/i.exec(raw);
+ const mdy=ymd?null:/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|UTC|[+-]\d{2}:?\d{2})?$/i.exec(raw);
+ if(!ymd&&!mdy)return null;
+ const parts=ymd??mdy!,year=Number(ymd?parts[1]:parts[3]),month=Number(ymd?parts[2]:parts[1]),day=Number(ymd?parts[3]:parts[2]),hour=Number(parts[4]),minute=Number(parts[5]),second=Number(parts[6]??0);
+ const naive=Date.UTC(year,month-1,day,hour,minute,second),checked=new Date(naive);
+ if(!Number.isFinite(naive)||checked.getUTCFullYear()!==year||checked.getUTCMonth()!==month-1||checked.getUTCDate()!==day||checked.getUTCHours()!==hour||checked.getUTCMinutes()!==minute||checked.getUTCSeconds()!==second)return null;
+ const suffix=(parts[7]??'Z').toUpperCase().replace('UTC','Z');
+ if(suffix==='Z')return naive;
+ const offset=suffix.replace(/([+-]\d{2})(\d{2})$/,'$1:$2');
+ const iso=String(year).padStart(4,'0')+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0')+'T'+String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')+':'+String(second).padStart(2,'0')+offset;
+ const parsed=Date.parse(iso);return Number.isFinite(parsed)?parsed:null;
+}
+
 export async function keys(bucket:string,prefix:string,signal:AbortSignal):Promise<string[]> {
  const all:string[]=[];let token='';
  for(let page=0;page<5;page++){
@@ -77,6 +95,7 @@ export async function vectorPayload(p:Product,signal:AbortSignal):Promise<Payloa
  const metadata=await json(p.service+'?f=json',signal);
  const layers=(metadata.layers??[]).filter((l:{name:string;subLayerIds?:number[];type:string})=>!l.subLayerIds&&l.type==='Feature Layer'&&new RegExp(p.match??'','i').test(l.name)&&(!p.id.startsWith('tropical-')||p.id==='tropical-outlook'||(p.id==='tropical-pacific'?/^EP/i.test(l.name):/^AT/i.test(l.name))));
  if(!layers.length)throw Error('Requested official product layers absent from service');
+ const ero=p.id==='wpc-ero';
  const features:Feature[]=[];let earliest:number|null=null,expiry:number|null=null;let staleFeatures=0;
  const legend:{label:string;color:string}[]=[];
  await limitedMap(layers,async (layer:any)=>{
@@ -85,17 +104,32 @@ export async function vectorPayload(p:Product,signal:AbortSignal):Promise<Payloa
   for(const item of renderer?.uniqueValueInfos??[]){const color=colorOf(item.symbol);if(!legend.some(x=>x.label===item.label))legend.push({label:item.label,color});}
   let offset=0;
   while(true){const q=new URLSearchParams({where:'1=1',outFields:'*',returnGeometry:'true',outSR:'4326',f:'geojson',resultOffset:String(offset),resultRecordCount:'1000'});const result=await json(`${p.service}/${layer.id}/query?${q}`,signal);if(result.type!=='FeatureCollection')throw Error('Invalid official GeoJSON');
-   for(const f of result.features as Feature[]){const a=Object.fromEntries(Object.entries(f.properties??{}).map(([k,v])=>[k.toUpperCase(),v])),t=getTime(a,['issue_time','ISSUE','ISSUANCE','ADVDATE','DTG','INIT_ISS','IDP_FILEDATE'] ),e=getTime(a,['expire_time','EXPIRE','END_TIME','VALID_TO','EXPIRES']);if(/^no\s*area$/i.test(String(a.NAME??'')))continue;if(e!==null&&e<Date.now())continue;if(t!==null&&(Date.now()-t>p.ageMinutes*60000||t>Date.now()+60000)){staleFeatures++;continue;}
+   for(const f of result.features as Feature[]){
+    const a=Object.fromEntries(Object.entries(f.properties??{}).map(([k,v])=>[k.toUpperCase(),v]));
+    const t=ero?wpcEroUtcTime(a.ISSUE_TIME):getTime(a,['issue_time','ISSUE','ISSUANCE','ADVDATE','DTG','INIT_ISS','IDP_FILEDATE']);
+    const e=ero?wpcEroUtcTime(a.END_TIME):getTime(a,['expire_time','EXPIRE','END_TIME','VALID_TO','EXPIRES']);
+    const start=ero?wpcEroUtcTime(a.START_TIME):null,now=Date.now();
+    if(/^no\s*area$/i.test(String(a.NAME??'')))continue;
+    if(ero){
+     if(t===null||e===null||start===null||start>=e||e<=now||t>now+300000||now-t>p.ageMinutes*60000){staleFeatures++;continue;}
+    }else{
+     if(e!==null&&e<now)continue;
+     if(t!==null&&(now-t>p.ageMinutes*60000||t>now+60000)){staleFeatures++;continue;}
+    }
     if(t!==null)earliest=earliest===null?t:Math.min(earliest,t);if(e!==null)expiry=expiry===null?e:Math.min(expiry,e);
     const symbol=renderer?.uniqueValueInfos?.find((v:any)=>String(v.value)===String(a[String(renderer.field1).toUpperCase()]))?.symbol??renderer?.symbol;
-    features.push({...f,properties:{...a,_layer:layer.name,_color:typeof a.FILL==='string'?a.FILL:colorOf(symbol),_stroke:typeof a.STROKE==='string'?a.STROKE:colorOf(symbol),_label:String(a.DATELBL ? `${a.DATELBL} · ${a.MAXWIND??'—'} kt` : a.LABEL??a.STORMNAME??a.TCWW??layer.name),_expires:e,_issue:t,_valid:getTime(a,['VALID','VALID_TIME']),_storm:typeof a.STORMNAME==='string'?a.STORMNAME.replace(/^(?:Hurricane|Tropical Storm|Tropical Depression|Post-Tropical Cyclone|Potential Tropical Cyclone)\s+/i,'').trim():null}});
+    features.push({...f,properties:{...a,_layer:layer.name,_color:typeof a.FILL==='string'?a.FILL:colorOf(symbol),_stroke:typeof a.STROKE==='string'?a.STROKE:colorOf(symbol),_label:String(a.DATELBL ? `${a.DATELBL} · ${a.MAXWIND??'—'} kt` : a.LABEL??a.STORMNAME??a.TCWW??layer.name),_expires:e,_issue:t,_valid:ero?start:getTime(a,['VALID','VALID_TIME']),_storm:typeof a.STORMNAME==='string'?a.STORMNAME.replace(/^(?:Hurricane|Tropical Storm|Tropical Depression|Post-Tropical Cyclone|Potential Tropical Cyclone)\s+/i,'').trim():null}});
    }
    if(!result.exceededTransferLimit)break;offset+=result.features.length;if(offset>20000||!result.features.length)throw Error('Incomplete official layer pagination');
   }
  });
- if(staleFeatures&&!features.length)throw Error('Official product issuance is stale');
- const validTimes=[...new Set(features.map(f=>f.properties?._valid).filter((t):t is number=>typeof t==='number'))];
- return {time:p.family==='tropical'?earliest:validTimes.length===1?validTimes[0]:null,timeLabel:p.family==='tropical'?'ADVISORY':'VALID',expires:Math.min(expiry??Infinity,earliest!==null?earliest+p.ageMinutes*60000:Date.now()+300000),data:{type:'FeatureCollection',features},legend,note:features.length?`${p.source} · ${features.length} features${earliest===null?' · issuance not supplied; inspect feature details':''}`:'No features returned by the official service'};
+ if(staleFeatures&&!features.length)throw Error(ero?'WPC ERO has no current published issuance and valid interval':'Official product issuance is stale');
+ // A WPC service may briefly contain overlapping revisions. Only the newest issue goes on air.
+ const newestIssue=ero&&features.length?Math.max(...features.map(f=>Number(f.properties?._issue))):null;
+ const selected=ero?features.filter(f=>f.properties?._issue===newestIssue):features;
+ const validTimes=[...new Set(selected.map(f=>f.properties?._valid).filter((t):t is number=>typeof t==='number'))];
+ const eroExpiry=selected.length?Math.min(...selected.map(f=>Number(f.properties?._expires))):Date.now()+300000;
+ return {time:ero?(validTimes.length===1?validTimes[0]:null):p.family==='tropical'?earliest:validTimes.length===1?validTimes[0]:null,timeLabel:p.family==='tropical'?'ADVISORY':'VALID',expires:ero?eroExpiry:Math.min(expiry??Infinity,earliest!==null?earliest+p.ageMinutes*60000:Date.now()+300000),data:{type:'FeatureCollection',features:selected},legend,note:selected.length?`${p.source} · ${selected.length} features${earliest===null?' · issuance not supplied; inspect feature details':''}`:'No features returned by the official service'};
 }
 export function parseSurface(text:string,now=Date.now()):Payload {
  const valid=/VALID\s+(\d{2})(\d{2})(\d{2})Z/.exec(text);if(!valid)throw Error('WPC valid time missing');

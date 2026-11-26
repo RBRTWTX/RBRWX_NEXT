@@ -1,5 +1,6 @@
 import {DecodeWorker} from './DecodeWorker';
 import {checkModelTime} from './futurecast';
+import {selectEroProduct,normalizeEroPayload} from './ero';
 import {checkGfsTime,GFS_MAX_RUN_AGE} from './gfs';
 import { publishedTimes, imageRequest, services } from '../current-weather/public-imagery';
 import type { Map as WeatherMap } from 'maplibre-gl';
@@ -22,6 +23,11 @@ export class SynopticRuntime {
    if(prev.forecastModel!==settings.forecastModel&&product?.family==='futurecast'){
     this.abort?.abort();this.gridCache.clear();this.clear();
     this.emit({settings,frames:[],index:0,payload:null,backgroundPayload:null,status:'Changing NOAA forecast model…'});
+    if(this.map)void this.refresh();return;
+   }
+   if(product?.id==='wpc-ero'&&prev.outlookDay!==settings.outlookDay){
+    this.abort?.abort();this.clear();
+    this.emit({settings,payload:null,backgroundPayload:null,status:'Changing WPC outlook day…'});
     if(this.map)void this.refresh();return;
    }
    this.emit({settings});
@@ -66,7 +72,10 @@ export class SynopticRuntime {
     const modelLabel=this.snapshot.settings.forecastModel==='gfs'?'GFS':'HRRR';
      payload={data:result.data,time:p.family==='futurecast'?result.validTime:result.time,timeLabel:p.family==='futurecast'?`${modelLabel} RUN ${new Date(result.time).toISOString().slice(5,16).replace('T',' ')}Z · F${String(frame.forecastHour).padStart(2,'0')} · VALID`:undefined,expires:result.time+(p.family==='futurecast'&&modelLabel==='GFS'?GFS_MAX_RUN_AGE:p.ageMinutes*60000),image:canvas.toDataURL(),coordinates:[[west,north],[east,north],[east,south],[west,south]],legend:legendFor(p),note:p.family==='futurecast'?`${modelLabel} MODEL FORECAST · run ${new Date(result.time).toISOString()} · valid ${new Date(result.validTime).toISOString()}`:p.id.startsWith('urma')?'URMA delayed analysis · not live observations':p.title};
     this.gridCache.set(cacheKey,payload);if(this.gridCache.size>12)this.gridCache.delete(this.gridCache.keys().next().value!);}
-   }else payload=await vectorPayload(p,abort.signal);
+   }else if(p.id==='wpc-ero'){
+     const day=this.snapshot.settings.outlookDay??1;
+     payload=normalizeEroPayload(await vectorPayload(selectEroProduct(p,day),abort.signal),day);
+    }else payload=await vectorPayload(p,abort.signal);
    if(abort.signal.aborted||gen!==this.generation)return;if(payload.expires!==null&&payload.expires<=Date.now())throw Error('Product expired during load');
    if(payload.image){await this.image(payload,abort.signal);if(payload.data&&!abort.signal.aborted)this.vectors(payload.data,true);}else if(payload.data)this.vectors(payload.data);else this.clear();
    if(abort.signal.aborted||gen!==this.generation)return;
