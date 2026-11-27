@@ -21,7 +21,7 @@
     "src/broadcast-host/QpfHost.tsx": "78ccebf982fb513156c548ee6153d88206f5b24273253b095bcab19868afc6a3",
     "src/broadcast-host/RbrwxBroadcastWorkspace.tsx": "1836337772a037e9a35ad574b964e2d0e8be9dc67a9ba1a077e9cfac39f8f8fe",
     "src/broadcast-host/broadcastHost.css": "d9a6f4e00cf6f0b28119aa856a4ae43bcd0b95c730fe52a6b746bb3bd6e4da94",
-    "src/broadcast-host/sceneCatalog.ts": "1865909461a946ecfe59c92cede0e96a575615b7a4ee65ba1057293e179be896",
+    "src/broadcast-host/sceneCatalog.ts": "2204c912b45fb9a0eb901c0c0502eb03a670cccf8f16d259b3bf008111fc26b8",
     "src/broadcast/BroadcastProvider.tsx": "6025ef6e942287a4de1d4fc2906144fc8136def65428179cfe09f8a7b4eb5825",
     "src/broadcast/RundownDock.tsx": "7867d1bfeadaa2011222530a24a82ad3383e360b846559f0ed964ccad3bec07c",
     "src/broadcast/SceneLibrary.tsx": "edc572e1f139c1bb5018d669504a9198fafb726172c116337bc6818d4dc7f6e0",

@@ -30,6 +30,7 @@ export const RBRWX_SCENE_CATALOG: readonly BroadcastSceneDefinition[] = [
   { id: 'graphic-seven-day', title: '7-Day Forecast', subtitle: 'Seven-day forecast graphic', category: 'FORECAST', contentKey: 'graphic.seven-day', defaultHoldMs: 14000 },
   { id: 'graphic-planner', title: 'Planner', subtitle: 'Four-period planning graphic', category: 'FORECAST', contentKey: 'graphic.planner', defaultHoldMs: 12000 },
   { id: 'graphic-weekend', title: 'Weekend', subtitle: 'Saturday and Sunday forecast', category: 'FORECAST', contentKey: 'graphic.weekend', defaultHoldMs: 12000 },
+  { id: 'graphic-clock-temperature', title: 'Clock and Temperature', subtitle: 'Local clock and fresh NWS observed temperature', category: 'GRAPHIC', contentKey: 'graphic.clock-temperature', defaultHoldMs: 12000 },
   { id: 'graphic-need-to-know', title: 'Need to Know', subtitle: 'Editable on-air message board', category: 'GRAPHIC', contentKey: 'graphic.need-to-know', defaultHoldMs: 14000 },
   { id: 'graphic-blank', title: 'Blank Canvas', subtitle: 'Custom text, icons, PNG and SVG graphic', category: 'GRAPHIC', contentKey: 'graphic.blank', defaultHoldMs: 12000 },
   { id: 'qpf-day1', title: 'QPF Day 1', subtitle: 'WPC 24-hour quantitative precipitation forecast', category: 'QPF', contentKey: 'qpf.day1', defaultHoldMs: 10000 },

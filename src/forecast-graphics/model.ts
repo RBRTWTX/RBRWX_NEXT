@@ -7,6 +7,7 @@ export type ForecastGraphicTemplate =
   | 'seven-day'
   | 'planner'
   | 'weekend'
+  | 'clock-temperature'
   | 'need-to-know'
   | 'blank';
 
@@ -111,6 +112,7 @@ const CONTENT_TO_TEMPLATE: Record<string, ForecastGraphicTemplate> = {
   'graphic.seven-day': 'seven-day',
   'graphic.planner': 'planner',
   'graphic.weekend': 'weekend',
+  'graphic.clock-temperature': 'clock-temperature',
   'graphic.need-to-know': 'need-to-know',
   'graphic.blank': 'blank',
 };
@@ -270,6 +272,22 @@ function weekend(): ForecastGraphicObject[] {
   return out;
 }
 
+function clockAndTemperature(): ForecastGraphicObject[] {
+  return [
+    ...commonHeader('CLOCK & TEMPERATURE'),
+    panel('clock-main', 'Clock panel', 135, 275, 1020, 640, 1),
+    panel('clock-current', 'Current temperature panel', 1190, 275, 595, 640, 1),
+    text('clock-kicker', 'Time label', 'day', 205, 325, 850, 70, 5, undefined, 'LOCAL TIME'),
+    text('clock-time', 'Local time', 'temperature', 200, 425, 900, 175, 6, 'clock.time'),
+    text('clock-date', 'Local date', 'condition', 210, 660, 860, 75, 6, 'clock.date'),
+    text('clock-zone', 'Time zone', 'metric', 210, 790, 800, 60, 6, 'clock.timezone'),
+    text('clock-obs-label', 'Temperature label', 'day', 1240, 325, 510, 70, 5, undefined, 'CURRENT TEMPERATURE'),
+    text('clock-temp', 'Observed temperature', 'temperature', 1260, 445, 450, 180, 6, 'clock.temperature'),
+    text('clock-condition', 'Observed condition', 'condition', 1240, 675, 510, 70, 6, 'clock.condition'),
+    text('clock-observed', 'Observation time', 'metric', 1240, 795, 500, 60, 6, 'clock.observed'),
+  ];
+}
+
 function needToKnow(): ForecastGraphicObject[] {
   const out = [...commonHeader('NEED TO KNOW')];
   const defaults = [
@@ -297,6 +315,7 @@ export function freshSceneObjects(template: ForecastGraphicTemplate): ForecastGr
     case 'seven-day': return sevenDay();
     case 'planner': return planner();
     case 'weekend': return weekend();
+    case 'clock-temperature': return clockAndTemperature();
     case 'need-to-know': return needToKnow();
     case 'blank': return [];
   }
@@ -398,10 +417,26 @@ function formatPeriodValue(period: NwsForecastPeriod | null, field: string): str
   return '—';
 }
 
-export function resolveAutoText(autoKey: string | undefined, data: ForecastGraphicsData | null): string {
+export function resolveAutoText(autoKey: string | undefined, data: ForecastGraphicsData | null, now=Date.now()): string {
   if (!autoKey) return '';
   if (autoKey === 'location') return data?.locationName?.toUpperCase() || 'SAN ANTONIO, TX';
   if (autoKey === 'updated') return data ? Number.isFinite(data.updatedAt) ? `ISSUED ${new Date(data.updatedAt).toLocaleTimeString([], {timeZone:data.timeZone, hour: 'numeric', minute: '2-digit' })}` : 'ISSUE TIME UNAVAILABLE' : 'UPDATING';
+
+  if (autoKey.startsWith('clock.')) {
+    const field=autoKey.slice(6),zone=data?.timeZone;
+    if (!zone) return '—';
+    const at=new Date(now);
+    if (field==='time') return new Intl.DateTimeFormat('en-US',{timeZone:zone,hour:'numeric',minute:'2-digit',hour12:true}).format(at).toUpperCase();
+    if (field==='date') return new Intl.DateTimeFormat('en-US',{timeZone:zone,weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(at).toUpperCase();
+    if (field==='timezone') return new Intl.DateTimeFormat('en-US',{timeZone:zone,timeZoneName:'short'}).formatToParts(at).find(part=>part.type==='timeZoneName')?.value??zone;
+    const obs=data.observation;
+    const observed=Date.parse(obs?.time??'');
+    if (!Number.isFinite(observed)||now-observed>90*60000||observed>now+5*60000) return 'OBS UNAVAILABLE';
+    if (field==='temperature') return asDegrees(obs?.temperatureF);
+    if (field==='condition') return (obs?.description||'OBS UNAVAILABLE').toUpperCase();
+    if (field==='observed') return `OBS ${shortTime(obs?.time,zone)}`.toUpperCase();
+    return '—';
+  }
 
   if (autoKey.startsWith('obs.')) {
     const observation = data?.observation;

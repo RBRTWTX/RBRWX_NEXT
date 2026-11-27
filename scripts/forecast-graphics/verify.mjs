@@ -28,7 +28,7 @@ try {
   const templates = [
     ['graphic.right-now','right-now'], ['graphic.today','today'], ['graphic.tonight','tonight'],
     ['graphic.today-tonight','today-tonight'], ['graphic.hourly','hourly'], ['graphic.seven-day','seven-day'],
-    ['graphic.planner','planner'], ['graphic.weekend','weekend'], ['graphic.need-to-know','need-to-know'], ['graphic.blank','blank'],
+    ['graphic.planner','planner'], ['graphic.weekend','weekend'], ['graphic.clock-temperature','clock-temperature'], ['graphic.need-to-know','need-to-know'], ['graphic.blank','blank'],
   ];
   for (const [content, template] of templates) {
     assert.equal(model.templateForContent(content), template, content);
@@ -53,6 +53,15 @@ try {
   assert.equal(model.resolveAutoText('today.pop',sample),'PRECIP 20%');
   assert.equal(model.resolveAutoText('obs.condition',{...sample,observation:null}),'OBSERVATION UNAVAILABLE');
   assert.equal(model.resolveAutoText('obs.icon',{...sample,observation:null}),'—');
+  const clockNow=Date.parse('2026-11-26T18:30:00Z');
+  const clockSample={...sample,timeZone:'America/Chicago',observation:{...sample.observation,temperatureF:68,description:'Cloudy',time:'2026-11-26T18:10:00Z'}};
+  assert.equal(model.resolveAutoText('clock.time',clockSample,clockNow),'12:30 PM');
+  assert.match(model.resolveAutoText('clock.date',clockSample,clockNow),/NOV 26, 2026/);
+  assert.equal(model.resolveAutoText('clock.temperature',clockSample,clockNow),'68°');
+  assert.equal(model.resolveAutoText('clock.condition',clockSample,clockNow),'CLOUDY');
+  assert.equal(model.resolveAutoText('clock.temperature',clockSample,clockNow+100*60000),'OBS UNAVAILABLE');
+  assert.equal(model.resolveAutoText('clock.temperature',{...clockSample,observation:null},clockNow),'OBS UNAVAILABLE');
+  assert.equal(model.resolveAutoText('clock.time',null,clockNow),'—');
   fs.writeFileSync(path.join(temp,'forecastData.cjs'),ts.transpileModule(read('src/forecast-graphics/forecastData.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText);
   fs.writeFileSync(path.join(temp,'locations.js'),ts.transpileModule(read('src/forecast-graphics/locations.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText);
   const {quantity}=require(path.join(temp,'forecastData.cjs'));
@@ -98,7 +107,7 @@ try {
     for (const selector of group.split(',').map(value=>value.trim()).filter(Boolean)) assert.ok(selector.includes('.rbrwx-broadcast-workspace'), `Unscoped forecast graphics selector: ${selector}`);
   }
 
-  console.log('RBRWX non-map graphics PASS: 10 scenes, live NWS population, direct text overrides, click/drag move + corner scale, Delete-key removal, Blank Canvas, PNG/SVG library, OBS snapshot, and preserved map/weather module boundaries.');
+  console.log('RBRWX non-map graphics PASS: 11 scenes, live NWS population, fresh observation clock, direct text overrides, click/drag move + corner scale, Delete-key removal, Blank Canvas, PNG/SVG library, OBS snapshot, and preserved map/weather module boundaries.');
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }

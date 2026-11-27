@@ -1,6 +1,7 @@
 import {DecodeWorker} from './DecodeWorker';
 import {checkModelTime} from './futurecast';
 import {selectEroProduct,normalizeEroPayload} from './ero';
+import {selectFireWeatherProduct,normalizeFireWeatherPayload} from './fireWeather';
 import {checkGfsTime,GFS_MAX_RUN_AGE} from './gfs';
 import { publishedTimes, imageRequest, services } from '../current-weather/public-imagery';
 import type { Map as WeatherMap } from 'maplibre-gl';
@@ -25,7 +26,7 @@ export class SynopticRuntime {
     this.emit({settings,frames:[],index:0,payload:null,backgroundPayload:null,status:'Changing NOAA forecast model…'});
     if(this.map)void this.refresh();return;
    }
-   if(product?.id==='wpc-ero'&&prev.outlookDay!==settings.outlookDay){
+   if((product?.id==='wpc-ero'||product?.id==='spc-fire')&&prev.outlookDay!==settings.outlookDay){
     this.abort?.abort();this.clear();
     this.emit({settings,payload:null,backgroundPayload:null,status:'Changing WPC outlook day…'});
     if(this.map)void this.refresh();return;
@@ -75,6 +76,9 @@ export class SynopticRuntime {
    }else if(p.id==='wpc-ero'){
      const day=this.snapshot.settings.outlookDay??1;
      payload=normalizeEroPayload(await vectorPayload(selectEroProduct(p,day),abort.signal),day);
+    }else if(p.id==='spc-fire'){
+     const day=this.snapshot.settings.outlookDay===2?2:1;
+     payload=normalizeFireWeatherPayload(await vectorPayload(selectFireWeatherProduct(p,day),abort.signal),day);
     }else payload=await vectorPayload(p,abort.signal);
    if(abort.signal.aborted||gen!==this.generation)return;if(payload.expires!==null&&payload.expires<=Date.now())throw Error('Product expired during load');
    if(payload.image){await this.image(payload,abort.signal);if(payload.data&&!abort.signal.aborted)this.vectors(payload.data,true);}else if(payload.data)this.vectors(payload.data);else this.clear();

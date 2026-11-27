@@ -111,6 +111,7 @@ export function ForecastGraphicsProvider({
   const [data, setData] = useState<ForecastGraphicsData | null>(null);
   const [status, setStatus] = useState<ForecastGraphicsModel['status']>('loading');
   const [message, setMessage] = useState('Loading NWS forecast…');
+  const [clockMinute, setClockMinute] = useState(() => Math.floor(Date.now()/60000));
   const [assets, setAssets] = useState<GraphicAssetEntry[]>([]);
   const dataAbort = useRef<AbortController | null>(null);
   const dataRef = useRef<ForecastGraphicsData | null>(null);
@@ -151,6 +152,14 @@ export function ForecastGraphicsProvider({
   }, [location.lat,location.lon,location.name]);
 
   const needsForecastData = active && template !== 'blank' && template !== 'need-to-know';
+
+  useEffect(() => {
+    if (!active || template !== 'clock-temperature') return;
+    const tick=()=>setClockMinute(Math.floor(Date.now()/60000));
+    tick();
+    const timer=window.setInterval(tick,15000);
+    return () => window.clearInterval(timer);
+  }, [active, template]);
 
   useEffect(() => {
     if (!needsForecastData) return;
@@ -269,7 +278,7 @@ export function ForecastGraphicsProvider({
     return () => window.removeEventListener('keydown', keydown);
   }, [active, deleteObject, selectedId]);
 
-  const renderObjects = useMemo<ForecastGraphicRenderObject[]>(() => objects.map(item => ({ ...item, displayText: item.autoKey==='location'&&!data?location.name:item.autoKey==='updated'&&!needsForecastData?'OPERATOR GRAPHIC':displayText(item, data) })), [data, objects,location.name,needsForecastData]);
+  const renderObjects = useMemo<ForecastGraphicRenderObject[]>(() => objects.map(item => ({ ...item, displayText: item.autoKey==='location'&&!data?location.name:item.autoKey==='updated'&&!needsForecastData?'OPERATOR GRAPHIC':displayText(item, data) })), [data, objects,location.name,needsForecastData,clockMinute]);
   const snapshot = useMemo<ForecastGraphicsSnapshot>(() => ({
     active,
     sceneId: active ? sceneId : null,
