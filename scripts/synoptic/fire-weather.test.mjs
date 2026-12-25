@@ -81,3 +81,17 @@ test('Official ArcGIS Day 1 + dry thunderstorm layers are loaded without Days 2-
   assert.match(shown.note,/Day 1 Fire Weather Outlook/);
  }finally{globalThis.fetch=oldFetch}
 });
+
+test('SPC extended outlook DN=0 publication coordinates are not risk polygons',async()=>{
+ const now=Date.now(),base='https://example.invalid/MapServer',original=globalThis.fetch;
+ globalThis.fetch=async value=>{
+  const url=String(value);
+  if(url===base+'?f=json')return Response.json({layers:[{id:4,name:'Day 4 Probabilistic Outlook',type:'Feature Layer',subLayerIds:null}]});
+  if(url.includes('/query?'))return Response.json({type:'FeatureCollection',features:[{type:'Feature',geometry:polygon,properties:{dn:0,issue:null,valid:null,expire:null,idp_filedate:now-60000}}]});
+  return Response.json({drawingInfo:{renderer:{uniqueValueInfos:[]}}});
+ };
+ try{
+  const out=await vectorPayload({id:'spc-day4',title:'SPC Day 4',family:'severe',kind:'arcgis',source:'NOAA / SPC',ageMinutes:1440,service:base,match:'^Day 4 Probabilistic Outlook$'},new AbortController().signal);
+  assert.equal(out.data.features.length,0);assert.equal(out.time,now-60000);assert.equal(out.timeLabel,'PUBLISHED');assert.match(out.note,/no published severe-weather probability areas/);
+ }finally{globalThis.fetch=original}
+});

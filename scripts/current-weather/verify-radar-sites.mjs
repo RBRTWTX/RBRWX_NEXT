@@ -33,6 +33,9 @@ try {
   assert.equal(observations.observationSamplePoints({ west: -110, east: -90, south: 25, north: 40, zoom: 4 }).length, 9, 'Wide views must discover stations across the viewport instead of one center WFO');
   assert.equal(observations.observationSamplePoints({ west: -102, east: -95, south: 27, north: 33, zoom: 6 }).length, 5, 'Regional views must sample the viewport, not just its center');
   assert.equal(observations.observationSamplePoints({ west: -100, east: -97, south: 28, north: 31, zoom: 8 }).length, 9, 'Local views must use the denser viewport sample grid');
+  const tallNational=observations.observationSamplePoints({west:-135,east:-60,south:5,north:65,zoom:3.6});
+  assert.equal(tallNational.length,12);
+  assert.ok(tallNational.every(([lng,lat])=>lng>=-124&&lng<=-67&&lat>=25&&lat<=49),'Wide portrait maps should sample the CONUS portion instead of ocean/Canada/Mexico');
   const distributed = observations.selectDistributedStations([
     { id: 'NW', lng: -99.8, lat: 30.8 }, { id: 'NE', lng: -97.2, lat: 30.8 }, { id: 'SW', lng: -99.8, lat: 28.2 }, { id: 'SE', lng: -97.2, lat: 28.2 },
     ...Array.from({ length: 20 }, (_, i) => ({ id: `C${i}`, lng: -98.55 + i * .005, lat: 29.45 + i * .002 })),

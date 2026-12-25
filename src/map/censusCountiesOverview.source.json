@@ -1,0 +1,9 @@
+{
+  "source": "U.S. Census Bureau TIGERweb Current, Counties layer 82",
+  "url": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/82",
+  "vintage": "January 1, 2026",
+  "retrieved": "2026-12-25",
+  "featureCount": 3235,
+  "query": {"where":"1=1","outFields":"GEOID,BASENAME,NAME,INTPTLAT,INTPTLON","returnGeometry":"true","outSR":"4326","geometryPrecision":"4","maxAllowableOffset":"0.035","resultRecordCount":"500","orderByFields":"OBJECTID ASC","f":"geojson"},
+  "purpose": "Simplified nationwide overview at zoom 3.2–5.99 and transitional fallback while live TIGERweb detailed viewport queries load."
+}

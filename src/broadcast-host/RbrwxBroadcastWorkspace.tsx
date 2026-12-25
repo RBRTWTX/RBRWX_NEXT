@@ -1,3 +1,4 @@
+import {OutputDialog,OutputPreview,useOutputSettings,renderProgramPng,saveProgramPng} from './OutputSettings';
 import {ProgramTitleHost,ProgramTitleButton,ProgramTitleOverlay} from './ProgramTitle';
 import {useTemperatureOverlay} from '../current-weather/TemperatureOverlay';
 import {PRODUCTS} from '../synoptic/model';
@@ -11,7 +12,7 @@ import {OnAirProvider,LiveOnAirDrawing,useOnAirTools} from '../synoptic/OnAirToo
 import {EwxControls,LiveEwxScroll,useEwxAlerts} from '../current-weather/EwxAlerts';
 import { SynopticHost, SynopticOverlay, SynopticControls, SynopticPlayback, useSynoptic } from '../synoptic/Scene';
 import {setNativeHazardFetch} from '../synoptic/hazards';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { BroadcastMap, type MapHealth } from '../map/BroadcastMap';
 import type { BroadcastBasemapMode, BroadcastLayerGroup } from '../map/broadcastMapContract';
@@ -174,7 +175,7 @@ function CanvasHiddenMenu({
   </div>;
 }
 
-function OperatorTransport({ onPopout }: { onPopout: () => void }) {
+function OperatorTransport({ onPopout, output }: { onPopout: () => void; output: React.ReactNode }) {
   const broadcast = useBroadcast();
   const radar=useRadarOverlay();
   const forecast = useForecastGraphics();
@@ -192,25 +193,25 @@ function OperatorTransport({ onPopout }: { onPopout: () => void }) {
     <div className="operator-transport__weather">
       {radar.enabled ? <WeatherPlayback /> : synoptic.active ? <SynopticPlayback /> : forecast.active ? <span className="operator-transport__graphic-label">GRAPHIC SCENE · STATIC</span> : qpf.active ? <span className="operator-transport__graphic-label">WPC QPF · STATIC</span> : <WeatherPlayback />}
     </div>
-    <button className="operator-popout" type="button" onClick={onPopout}>POP OUT CANVAS</button>
+    <div className="operator-output-actions">{output}<button className="operator-popout" type="button" onClick={onPopout}>POP OUT</button></div>
   </section>;
 }
 
-function ContentBrowser({ tab, setTab }: { tab: ContentTab; setTab: (tab: ContentTab) => void }) {
+function ContentBrowser({ tab, setTab, dataStatus, mapStatus, temperatureStatus }: { tab: ContentTab; setTab: (tab: ContentTab) => void; dataStatus:string; mapStatus:string; temperatureStatus:string }) {
   const broadcast = useBroadcast();
   return <section className="content-browser" aria-label="Content browser">
     <div className="content-browser__toolbar">
       {([['scenes', 'SCENES'], ['data', 'DATA'], ['lineup', 'LIVE LINEUP']] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
       )}
-      <span className="content-browser__sort">ARRANGE BY · MOST RECENTLY USED</span>
+      <button type="button" className="content-browser__feed" title={dataStatus} onClick={()=>setTab('data')}>{dataStatus}</button>
     </div>
     <div className="content-browser__body">
       {tab === 'scenes' && <SceneLibrary />}
       {tab === 'data' && <div className="content-browser__data">
-        <div className="content-browser__section-title">WEATHER PRODUCTS</div>
+        <div className="content-browser__section-title">PROGRAM DATA · {broadcast.programScene?.title??'—'}</div>
+        <dl className="program-data-readout"><dt>Data source</dt><dd>{broadcast.programScene?.subtitle??'—'}</dd><dt>Scene status</dt><dd role="status">{dataStatus}</dd><dt>Reference map</dt><dd>{mapStatus}</dd><dt>Observed temperatures</dt><dd>{temperatureStatus}</dd></dl>
         <CurrentProductSelector />
-        <small>Product-specific controls remain in Properties so the content browser stays fast and uncluttered.</small>
       </div>}
       {tab === 'lineup' && <div className="content-browser__lineup-grid">
         {broadcast.state.rundown.map((item, index) => {
@@ -392,10 +393,17 @@ function OperatorWorkspace({
   const family=PRODUCTS.find(p=>p.id===synoptic.snapshot.productId)?.family;
   // Do not put current station readings onto future or historical model frames.
   const temperatureAvailable=!forecast.active&&!qpf.active&&weather.product!=='observations'&&family!=='futurecast'&&family!=='analysis';
-  const temperatureDefault=radar.enabled||weather.product==='satellite'||!!family;
+  const temperatureDefault=temperatureAvailable;
   const temperatureEnabled=temperatureAvailable&&(temperatureOverrides[sceneKey]??temperatureDefault);
   const temperatureStatus=useTemperatureOverlay(synoptic.map,temperatureEnabled);
   useGraphicRadarMap(synoptic.map,forecast.active&&radar.enabled);
+  const isManualGraphic=forecast.template==='blank'||forecast.template==='need-to-know';
+  const dataStatus=forecast.active?(isManualGraphic?'Operator graphic · no automatic weather data':forecast.message):synoptic.active?synoptic.snapshot.status:qpf.active?qpf.snapshot.message:weather.product==='map'?healthMessage:weather.snapshot.message;
+  const waiting=(!forecast.active||radar.enabled)&&!synoptic.map||forecast.active&&!isManualGraphic&&forecast.status==='loading'||synoptic.active&&!synoptic.snapshot.payload&&!synoptic.snapshot.status.startsWith('UNAVAILABLE')||qpf.active&&!qpf.snapshot.issueTime&&!/unavailable/i.test(qpf.snapshot.message)||!forecast.active&&!qpf.active&&!synoptic.active&&weather.product!=='map'&&weather.snapshot.status==='loading';
+  const [outputSettings,setOutputSettings]=useOutputSettings();
+  const [exporting,setExporting]=useState(false);
+  const [exportStatus,setExportStatus]=useState('');
+  const exportPng=async()=>{if(exporting||waiting)return;setExporting(true);setExportStatus('Rendering PNG…');try{const stage=document.querySelector<HTMLElement>('.operator-canvas-stage');if(!stage)throw Error('Program is not ready');const blob=await renderProgramPng(stage,synoptic.map);const path=await saveProgramPng(blob);setExportStatus('Saved · '+path);}catch(error){setExportStatus('Export failed · '+String(error));}finally{setExporting(false);}};
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [rightTab, setRightTab] = useState<ContextTab>('properties');
   const [contentTab, setContentTab] = useState<ContentTab>('scenes');
@@ -443,7 +451,7 @@ function OperatorWorkspace({
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [setHiddenMenuAvailable, popoutOpen]);
 
-  return <main className="app-shell rbrwx-broadcast-workspace">
+  return <main className="app-shell rbrwx-broadcast-workspace" style={{'--dock-height':outputSettings.dock+'%'} as CSSProperties}>
     <header className="topbar operator-topbar">
       <div className="brand-block">
         <div className="brand-mark">RBRWX</div>
@@ -465,7 +473,7 @@ function OperatorWorkspace({
 
     <CanvasTimeline />
 
-    <section className="map-stage operator-canvas-stage">
+    <OutputPreview settings={outputSettings} menu={<CanvasHiddenMenu available={hiddenMenuAvailable} onAvailableChange={setHiddenMenuAvailable} onPopout={openPopout} />}>
       <div className={`operator-map-layer ${forecast.active ? radar.enabled ? 'operator-map-layer--graphic-radar' : 'operator-map-layer--behind-graphic' : ''}`}>
         <WeatherMapConnection>{weatherConnect => <QpfMapConnection>{qpfConnect => <BroadcastMap
           onMapReady={map => { const releaseWeather = weatherConnect(map); const releaseQpf = qpfConnect(map); const releaseSynoptic = synoptic.connect(map); const releaseRadar = radar.connect(map); return () => { releaseRadar(); releaseSynoptic(); releaseQpf(); releaseWeather(); }; }}
@@ -484,11 +492,11 @@ function OperatorWorkspace({
       <ProgramTitleOverlay />
       {temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing />
-      <CanvasHiddenMenu available={hiddenMenuAvailable} onAvailableChange={setHiddenMenuAvailable} onPopout={openPopout} />
-    </section>
+    </OutputPreview>
 
-    <OperatorTransport onPopout={openPopout} />
-    <ContentBrowser tab={contentTab} setTab={setContentTab} />
+    <OperatorTransport onPopout={openPopout} output={<><OutputDialog settings={outputSettings} change={setOutputSettings} exporting={exporting||waiting} onExport={()=>void exportPng()}/><button type="button" className="output-export-button" disabled={exporting||waiting} title={waiting?'Wait for program data to finish loading':'Save the current Program image'} onClick={()=>void exportPng()}>{exporting?'EXPORTING…':'EXPORT PNG'}</button></>}/>
+    {exportStatus&&<div className="operator-export-status" role="status" title={exportStatus}>{exportStatus}<button type="button" aria-label="Dismiss export status" onClick={()=>setExportStatus('')}>×</button></div>}
+    <ContentBrowser tab={contentTab} setTab={setContentTab} dataStatus={dataStatus} mapStatus={healthMessage} temperatureStatus={temperatureAvailable?temperatureStatus:forecast.active?'Not applicable to non-map graphic':'Excluded from forecast/analysis to avoid mixing observation and valid times'} />
     <ContextDock
       temperatureEnabled={temperatureEnabled} temperatureAvailable={temperatureAvailable} temperatureStatus={temperatureStatus} toggleTemperature={()=>setTemperatureOverrides(old=>({...old,[sceneKey]:!temperatureEnabled}))}
       tab={rightTab}

@@ -387,8 +387,10 @@ function EditableObject({ item, scale }: { item: ForecastGraphicObject; scale: n
     if (!g || g.pointerId !== event.pointerId || Math.hypot(event.clientX-g.startX,event.clientY-g.startY)<3) return;
     if(!event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
-    const dx = (event.clientX - g.startX) / scale;
-    const dy = (event.clientY - g.startY) / scale;
+    const stage=event.currentTarget.closest('.operator-canvas-stage') as HTMLElement|null;
+    const visualScale=stage?stage.getBoundingClientRect().width/stage.clientWidth:1;
+    const dx = (event.clientX - g.startX) / (scale*visualScale);
+    const dy = (event.clientY - g.startY) / (scale*visualScale);
     if (g.mode === 'move') {
       graphics.updateObject(item.id, {
         x: Math.max(0, Math.min(1920 - g.start.w * (g.start.scale ?? 1), g.start.x + dx)),

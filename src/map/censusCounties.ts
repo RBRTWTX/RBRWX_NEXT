@@ -60,7 +60,7 @@ function dedupePolygons(features: CensusCountyPolygon[]): CensusCountyPolygon[] 
   return [...byGeoid.values(), ...anonymous];
 }
 
-function parseCountyCollection(value: unknown): CensusCountyData {
+export function parseCountyCollection(value: unknown): CensusCountyData {
   if (!value || typeof value !== 'object') throw new Error('Census county response was not an object.');
   const collection = value as { type?: unknown; features?: unknown };
   if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features)) {

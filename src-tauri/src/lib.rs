@@ -289,12 +289,40 @@ async fn open_canvas_window(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|error| format!("unable to open RBRWX Canvas window: {error}"))
 }
 
+// The operator supplies image bytes only; paths and filenames remain native-owned.
+#[tauri::command]
+fn save_program_png(app: tauri::AppHandle, data: String) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Write;
+    if data.len() > 96 * 1024 * 1024 {
+        return Err("PNG exceeds export size limit".into());
+    }
+    let bytes = STANDARD.decode(data).map_err(|e| format!("Invalid PNG encoding: {e}"))?;
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.len() < 24 {
+        return Err("Invalid PNG signature".into());
+    }
+    let directory = app.path().download_dir().map_err(|e| format!("Downloads folder unavailable: {e}"))?;
+    std::fs::create_dir_all(&directory).map_err(|e| format!("Cannot open Downloads: {e}"))?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?.as_millis();
+    let path = directory.join(format!("RBRWX_{stamp}.png"));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)
+        .map_err(|e| format!("Cannot create PNG: {e}"))?;
+    if let Err(e) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(format!("Cannot save PNG: {e}"));
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(CanvasBridgeState::default())
         .invoke_handler(tauri::generate_handler![
             runtime_contract,
+            save_program_png,
             fetch_noaa_hazard,
             report_map_health,
             list_graphic_assets,

@@ -33,3 +33,21 @@
 .rbrwx-broadcast-workspace .preview-flag { padding: 1px 3px; color: #d9f4ff; background: rgba(36,93,127,.48); border: 1px solid #42799a; font: 900 6px Arial,sans-serif; }
 .rbrwx-broadcast-workspace .rundown-card__remove { margin-left: auto; width: 18px; height: 18px; padding: 0; color: #a6adb2; background: #242628; border: 1px solid #4d5255; pointer-events: auto; cursor: pointer; }
 .rbrwx-broadcast-workspace .rundown-card__remove:disabled { opacity: .25; cursor: default; }
+
+.rbrwx-broadcast-workspace .scene-library__filters{display:flex;align-items:center;gap:8px;padding:2px 0 8px;flex:0 0 auto;font:11px Arial;color:#b9c7d3}
+.rbrwx-broadcast-workspace .scene-library__filters input,.rbrwx-broadcast-workspace .scene-library__filters select{min-width:0;background:#1d2731;border:1px solid #566879;color:#edf7fc;padding:7px 8px;border-radius:3px;font:12px Arial}
+.rbrwx-broadcast-workspace .scene-library__filters input{flex:1}
+.rbrwx-broadcast-workspace .scene-library__filters span{white-space:nowrap}
+.rbrwx-broadcast-workspace .scene-library__scroll{grid-template-columns:repeat(auto-fill,minmax(152px,1fr));align-content:start;gap:7px}
+.rbrwx-broadcast-workspace .broadcast-scene-library .scene-card{min-height:89px}
+.rbrwx-broadcast-workspace .broadcast-scene-library .scene-card__select{min-height:89px;padding:8px 8px 28px}
+.rbrwx-broadcast-workspace .broadcast-scene-library .scene-card__eyebrow{font-size:9px;display:block}
+.rbrwx-broadcast-workspace .broadcast-scene-library .scene-card strong{font-size:12px;white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+.rbrwx-broadcast-workspace .broadcast-scene-library .scene-card small{font-size:10px;color:#b8c2ca;line-height:1.2}
+.rbrwx-broadcast-workspace .broadcast-scene-library .scene-card__add{font-size:10px;padding:3px 7px;bottom:5px}
+.rbrwx-broadcast-workspace .rundown-lineup__heading span{font-size:11px}
+.rbrwx-broadcast-workspace .rundown-lineup__heading small,.rbrwx-broadcast-workspace .rundown-lineup__status b{font-size:9px}
+.rbrwx-broadcast-workspace .rundown-lineup__status span{font-size:11px;white-space:normal}
+.rbrwx-broadcast-workspace .rundown-card{flex-basis:88px}
+.rbrwx-broadcast-workspace .rundown-card strong{font-size:12px;white-space:normal;line-height:1.15}
+.rbrwx-broadcast-workspace .rundown-card__category,.rbrwx-broadcast-workspace .rundown-card small,.rbrwx-broadcast-workspace .program-flag,.rbrwx-broadcast-workspace .preview-flag{font-size:9px}

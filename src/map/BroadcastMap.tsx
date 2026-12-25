@@ -8,6 +8,7 @@ import {
 } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { broadcastMapStyle } from './broadcastMapStyle';
+import countyOverviewUrl from './censusCountiesOverview.json?url';
 import { installBroadcastRouteImageResolver } from './routeBadges';
 import {
   assertBroadcastLayerSeparation,
@@ -21,6 +22,8 @@ import {
   countyViewportKey,
   EMPTY_CENSUS_COUNTY_DATA,
   fetchCensusCounties,
+  parseCountyCollection,
+  type CensusCountyData,
 } from './censusCounties';
 
 setWorkerUrl(workerUrl);
@@ -93,6 +96,15 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
     let countyAbort: AbortController | null = null;
     let lastCountyKey = '';
     let countyRetry:ReturnType<typeof setTimeout>|undefined;
+    let countyOverview:Promise<CensusCountyData>|undefined;
+    let overviewShown=false;
+    let detailedBounds:ReturnType<MapLibreMap['getBounds']>|undefined;
+    const getOverview=()=>countyOverview??=(fetch(countyOverviewUrl).then(async response=>{
+      if(!response.ok)throw Error('Local Census overview unavailable');
+      const overview=parseCountyCollection(await response.json());
+      if(overview.boundaries.features.length!==3235)throw Error('Incomplete local Census overview');
+      return overview;
+    }).catch(error=>{countyOverview=undefined;throw error;}));
 
     const reportHealth = () => {
       if (hardFailure) {
@@ -104,7 +116,7 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
         healthCallbackRef.current('degraded', firstProblem);
         return;
       }
-      if (styleLoaded && initialCountyResolved) healthCallbackRef.current('ready', 'Broadcast geographic sources and authoritative county sources loaded.');
+      if (styleLoaded && initialCountyResolved) healthCallbackRef.current('ready', map.getZoom()<6?'Broadcast geographic sources · Census 2026 county overview loaded.':'Broadcast geographic sources and authoritative county sources loaded.');
     };
 
     const initialCamera = controlledCameraRef.current;
@@ -131,7 +143,10 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
     const refreshCounties = async () => {
       if (!styleLoaded || !map.getSource(BROADCAST_SOURCE_IDS.countyBoundaries) || !map.getSource(BROADCAST_SOURCE_IDS.countyLabels)) return;
 
-      const key = countyViewportKey(map.getBounds(), map.getZoom());
+      const requestBounds=map.getBounds(),requestZoom=map.getZoom();
+      const viewportKey = countyViewportKey(requestBounds, requestZoom);
+      const useOverview=viewportKey!=='hidden'&&requestZoom<6;
+      const key=useOverview?'overview-2026':viewportKey;
       if (key === lastCountyKey) return;
       lastCountyKey = key;
 
@@ -145,6 +160,7 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
       if (!boundarySource || !labelSource) return;
 
       if (key === 'hidden') {
+        overviewShown=false;detailedBounds=undefined;
         boundarySource.setData(EMPTY_CENSUS_COUNTY_DATA.boundaries);
         labelSource.setData(EMPTY_CENSUS_COUNTY_DATA.labels);
         problems.delete('census-counties');
@@ -154,8 +170,22 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
       }
 
       try {
-        const counties = await fetchCensusCounties(map.getBounds(), map.getZoom(), request.signal);
+        // A nationwide local Census overview gives immediate county coverage,
+        // even while a new detailed viewport query is still in flight.
+        // Detailed map zooms continue using the official live TIGERweb feed.
+        try{
+          const overview=await getOverview();
+          if(request.signal.aborted||countyAbort!==request)return;
+          if(!overviewShown&&(useOverview||!detailedBounds?.contains(requestBounds.getCenter()))){
+            boundarySource.setData(overview.boundaries);
+            labelSource.setData(overview.labels);
+            overviewShown=true;detailedBounds=undefined;
+          }
+          if(useOverview){problems.delete('census-counties');initialCountyResolved=true;reportHealth();return;}
+        }catch{if(request.signal.aborted||countyAbort!==request)return;}
+        const counties = await fetchCensusCounties(requestBounds, requestZoom, request.signal);
         if (request.signal.aborted || countyAbort!==request) return;
+        overviewShown=false;detailedBounds=requestBounds;
         boundarySource.setData(counties.boundaries);
         labelSource.setData(counties.labels);
         problems.delete('census-counties');
@@ -226,7 +256,7 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
     // racing style evaluation during initial load.
     map.setStyle(broadcastMapStyle);
 
-    const resizeObserver = new ResizeObserver(() => map.resize());
+    const resizeObserver = new ResizeObserver(() => {map.resize();void refreshCounties();});
     resizeObserver.observe(container);
 
     return () => {

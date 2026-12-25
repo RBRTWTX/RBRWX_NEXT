@@ -28,7 +28,7 @@ export function useProgramMirror(map:WeatherMap|null,enabled:boolean,publish:(fr
    const crawls=stage.querySelectorAll<HTMLElement>('.ewx-alert-crawl,.wxg-crawl');copy.querySelectorAll<HTMLElement>('.ewx-alert-crawl,.wxg-crawl').forEach((node,i)=>{const time=Number(crawls[i]?.getAnimations()[0]?.currentTime??0);node.style.animationDelay=`-${time}ms`;});
    html=passiveMarkup(copy);domDirty=false;
   }
-  const rect=stage.getBoundingClientRect(),sentControls=controls.current;await latest.current({html,mapImage,width:rect.width,height:rect.height,time:Date.now()});lastSend=Date.now();lastControls=sentControls;
+  const sentControls=controls.current;await latest.current({html,mapImage,width:stage.clientWidth,height:stage.clientHeight,time:Date.now()});lastSend=Date.now();lastControls=sentControls;
  }catch{domDirty=true;mapDirty=true;}finally{busy=false;}};
  const timer=setInterval(()=>void send(),100);void send();return()=>{stopped=true;clearInterval(timer);if(trailing)clearTimeout(trailing);mutation.disconnect();resize.disconnect();map?.off('render',rendered);};
  },[map,enabled]);

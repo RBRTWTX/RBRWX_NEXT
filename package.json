@@ -35,7 +35,8 @@
     "performance:test": "node scripts/render/responsiveness.mjs",
     "render:test": "node scripts/render/run.mjs",
     "release:windows": "node scripts/release/windows.mjs",
-    "editor:test": "node scripts/render/editor.mjs"
+    "editor:test": "node scripts/render/editor.mjs",
+    "output:test": "node scripts/render/output.mjs"
   },
   "dependencies": {
     "@azohra/meteo.grib": "0.1.4",
@@ -43,6 +44,7 @@
     "@tauri-apps/api": "2.11.1",
     "fast-png": "8.0.0",
     "h5wasm": "0.10.3",
+    "html-to-image": "1.11.13",
     "maplibre-gl": "6.8.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"

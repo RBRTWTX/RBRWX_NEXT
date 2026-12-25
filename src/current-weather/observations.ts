@@ -58,6 +58,13 @@ export function observationSamplePoints(view: ObservationViewport): Array<[numbe
   // exposes the stations associated with one forecast office and would cluster
   // a national/regional map around its center. Label density is still governed
   // independently by observationStationCap(zoom).
+  if(view.zoom<5&&east-west>35){
+    // Wide/tall national views often extend far into Canada, Mexico and oceans.
+    // Discover offices throughout the CONUS portion rather than sending almost
+    // every sample beyond the NWS forecast grid.
+    const w=Math.max(west,-124),e=Math.min(east,-67),s=Math.max(south,25),n=Math.min(north,49);
+    if(e-w>=24&&n-s>=12){const samples:Array<[number,number]>=[];for(const fy of [.13,.5,.87])for(const fx of [.08,.36,.64,.92])samples.push([w+(e-w)*fx,s+(n-s)*fy]);return samples;}
+  }
   if (view.zoom < 5) {
     const samples: Array<[number, number]> = [];
     for (const lat of [bottom, midY, top]) for (const lng of [left, midX, right]) samples.push([lng, lat]);
@@ -108,7 +115,7 @@ export function selectDistributedStations<T extends { id: string; lng: number; l
 
 function viewportKey(view: ObservationViewport): string {
   const centerLat = (view.south + view.north) / 2, centerLng = (view.west + view.east) / 2;
-  return `${centerLat.toFixed(2)},${centerLng.toFixed(2)},z${Math.floor(view.zoom * 2) / 2}`;
+  return `${centerLat.toFixed(2)},${centerLng.toFixed(2)},z${Math.floor(view.zoom * 2) / 2}:${(view.east-view.west).toFixed(2)}x${(view.north-view.south).toFixed(2)}`;
 }
 
 function expanded(view: ObservationViewport) {

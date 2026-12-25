@@ -49,3 +49,13 @@ test('Census county fetch requests stable bounded pagination, merges unique coun
   assert.equal(data.boundaries.features.length,502);assert.equal(data.labels.features.length,502);assert.deepEqual(offsets,[0,500]);
  }finally{globalThis.fetch=original;}
 });
+
+test('bundled Census overview has complete unique official county identifiers',()=>{
+ const overview=JSON.parse(fs.readFileSync('src/map/censusCountiesOverview.json','utf8'));
+ const parsed=counties.parseCountyCollection(overview);
+ assert.equal(parsed.boundaries.features.length,3235);
+ assert.equal(new Set(parsed.boundaries.features.map(f=>f.properties.GEOID)).size,3235);
+ assert.ok(parsed.boundaries.features.some(f=>f.properties.GEOID==='48029'));
+ assert.ok(parsed.boundaries.features.some(f=>f.properties.GEOID==='06037'));
+ assert.ok(parsed.boundaries.features.some(f=>f.properties.GEOID==='36061'));
+});

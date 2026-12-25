@@ -115,7 +115,8 @@ export async function vectorPayload(p:Product,signal:AbortSignal):Promise<Payloa
  const metadata=await json(p.service+'?f=json',signal);
  const layers=(metadata.layers??[]).filter((l:{name:string;subLayerIds?:number[];type:string})=>!l.subLayerIds&&l.type==='Feature Layer'&&new RegExp(p.match??'','i').test(l.name)&&(!p.id.startsWith('tropical-')||p.id==='tropical-outlook'||(p.id==='tropical-pacific'?/^EP/i.test(l.name):/^AT/i.test(l.name))));
  if(!layers.length)throw Error('Requested official product layers absent from service');
- const ero=p.id==='wpc-ero';
+ const ero=p.id==='wpc-ero',extendedSpc=/^spc-day[4-8]$/.test(p.id);
+ let emptySpcPublication:number|null=null;
  const features:Feature[]=[];let earliest:number|null=null,expiry:number|null=null;let staleFeatures=0;
  const legend:{label:string;color:string}[]=[];
  await limitedMap(layers,async (layer:any)=>{
@@ -130,6 +131,15 @@ export async function vectorPayload(p:Product,signal:AbortSignal):Promise<Payloa
     const e=ero?wpcEroUtcTime(a.END_TIME):getTime(a,['expire_time','EXPIRE','END_TIME','VALID_TO','EXPIRES']);
     const start=ero?wpcEroUtcTime(a.START_TIME):null,now=Date.now();
     if(/^no\s*area$/i.test(String(a.NAME??'')))continue;
+    // SPC publishes a DN=0 dummy polygon (offshore), not an actual risk area.
+    // Retain its real publication timestamp without treating it as valid-time
+    // metadata or painting the placeholder as a weather feature.
+    if(extendedSpc&&a.DN!==null&&a.DN!==undefined&&Number(a.DN)===0){
+     const published=timestamp(a.IDP_FILEDATE);
+     if(published!==null&&published<=now+60000&&now-published<=p.ageMinutes*60000)emptySpcPublication=Math.max(emptySpcPublication??0,published);
+     else if(published!==null)staleFeatures++;
+     continue;
+    }
     if(ero){
      if(t===null||e===null||start===null||start>=e||e<=now||t>now+300000||now-t>p.ageMinutes*60000){staleFeatures++;continue;}
     }else{
@@ -143,11 +153,12 @@ export async function vectorPayload(p:Product,signal:AbortSignal):Promise<Payloa
    if(!result.exceededTransferLimit)break;offset+=result.features.length;if(offset>20000||!result.features.length)throw Error('Incomplete official layer pagination');
   }
  });
- if(staleFeatures&&!features.length)throw Error(ero?'WPC ERO has no current published issuance and valid interval':'Official product issuance is stale');
+ if(staleFeatures&&!features.length&&emptySpcPublication===null)throw Error(ero?'WPC ERO has no current published issuance and valid interval':'Official product issuance is stale');
  // A WPC service may briefly contain overlapping revisions. Only the newest issue goes on air.
  const newestIssue=ero&&features.length?Math.max(...features.map(f=>Number(f.properties?._issue))):null;
  const selected=ero?features.filter(f=>f.properties?._issue===newestIssue):features;
  const validTimes=[...new Set(selected.map(f=>f.properties?._valid).filter((t):t is number=>typeof t==='number'))];
+ if(extendedSpc&&!selected.length&&emptySpcPublication!==null)return {time:emptySpcPublication,timeLabel:'PUBLISHED',expires:emptySpcPublication+p.ageMinutes*60000,data:{type:'FeatureCollection',features:[]},legend,note:'NOAA / SPC · no published severe-weather probability areas'};
  const eroExpiry=selected.length?Math.min(...selected.map(f=>Number(f.properties?._expires))):Date.now()+300000;
  return {time:ero?(validTimes.length===1?validTimes[0]:null):p.family==='tropical'?earliest:validTimes.length===1?validTimes[0]:null,timeLabel:p.family==='tropical'?'ADVISORY':'VALID',expires:ero?eroExpiry:Math.min(expiry??Infinity,earliest!==null?earliest+p.ageMinutes*60000:Date.now()+300000),data:{type:'FeatureCollection',features:selected},legend,note:selected.length?`${p.source} · ${selected.length} features${earliest===null?' · issuance not supplied; inspect feature details':''}`:'No features returned by the official service'};
 }
