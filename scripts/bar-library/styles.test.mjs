@@ -10,8 +10,8 @@ const { BAR_DESIGNS, barPresentation, resolveBarAppearance } = await import('dat
 test('older scenes retain original appearance without an implicit preset', () => {
   assert.deepEqual(barPresentation(undefined), {});
 });
-test('all four presets produce distinct presentation and can override colors and fonts', () => {
-  assert.equal(new Set(BAR_DESIGNS.map(p => p.id)).size, 4);
+test('all five presets produce distinct presentation and can override colors and fonts', () => {
+  assert.equal(new Set(BAR_DESIGNS.map(p => p.id)).size, 5);
   for (const preset of BAR_DESIGNS) {
     const rendered = barPresentation({ design: preset.id, top: '#123456', bottom: '#654321', accent: '#ff00ff', text: '#eeeeee', font: 'verdana', weight: '600' });
     assert.equal(rendered.design, preset.id);

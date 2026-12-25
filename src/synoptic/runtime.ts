@@ -11,16 +11,23 @@ import { gridBytes, gridFrames, keys, BUCKETS, response, vectorPayload, surfaceP
 import { legendFor } from './palette';
 import { emptyPack, type PackSnapshot, type Product, type SceneSettings, type Payload } from './model';
 export class SynopticRuntime {
- map:WeatherMap|null=null;snapshot=emptyPack();private product:Product|null=null;private abort:AbortController|null=null;private generation=0;private timer:ReturnType<typeof setInterval>|null=null;private moveTimer:ReturnType<typeof setTimeout>|null=null;private imageIds:string[]=[];private glmCache:Payload|null=null;private imageSerial=0;private gridCache=new Map<string,Payload>();
+ map:WeatherMap|null=null;snapshot=emptyPack();private product:Product|null=null;private abort:AbortController|null=null;private discovery:AbortController|null=null;private generation=0;private timer:ReturnType<typeof setInterval>|null=null;private moveTimer:ReturnType<typeof setTimeout>|null=null;private imageIds:string[]=[];private glmCache:Payload|null=null;private imageSerial=0;private gridCache=new Map<string,Payload>();
  private gridWorker=new DecodeWorker(()=>new Worker(new URL('./grids.worker.ts',import.meta.url),{type:'module'}));
  private glmWorker=new DecodeWorker(()=>new Worker(new URL('./glm.worker.ts',import.meta.url),{type:'module'}));
  private source:string;private layers:string[];
  constructor(private notify:(s:PackSnapshot)=>void,namespace='rbrwx-synoptic'){this.source=namespace;this.layers=['fill','line','point','label'].map(kind=>`${namespace}-${kind}`);}
  private emit(patch:Partial<PackSnapshot>){this.snapshot={...this.snapshot,...patch};this.notify(this.snapshot);}
  connect(map:WeatherMap){this.map=map;map.on('moveend',this.move);this.timer=setInterval(()=>{const p=this.snapshot.payload;if(p?.expires&&Date.now()>=p.expires){this.abort?.abort();++this.generation;this.clear();this.emit({payload:null,backgroundPayload:null,status:'UNAVAILABLE · displayed product expired'});}const bg=this.snapshot.backgroundPayload;if(bg?.expires&&Date.now()>=bg.expires){this.removeChannel('background');this.emit({backgroundPayload:null});}},1000);if(this.product)void this.refresh();return()=>this.disconnect();}
- disconnect(){this.abort?.abort();this.gridWorker.destroy();this.glmWorker.destroy();this.gridCache.clear();this.glmCache=null;++this.generation;if(this.timer)clearInterval(this.timer);if(this.moveTimer)clearTimeout(this.moveTimer);this.map?.off('moveend',this.move);this.clear();this.map=null;}
- private move=()=>{if(this.moveTimer)clearTimeout(this.moveTimer);this.moveTimer=setTimeout(()=>{if(this.product&&(this.product.kind==='grid'||this.snapshot.settings.background!=='none'))void this.loadFrame(this.snapshot.index);},450);};
- select(product:Product|null,settings:SceneSettings){const changed=product?.id!==this.product?.id;this.product=product;if(changed){this.gridCache.clear();this.glmCache=null;this.abort?.abort();++this.generation;this.clear();this.emit({...emptyPack(),productId:product?.id??null,settings,status:product?'Waiting for map…':'OFF'});if(product&&this.map)void this.refresh();}else{
+ disconnect(){this.abort?.abort();this.discovery=null;this.gridWorker.destroy();this.glmWorker.destroy();this.gridCache.clear();this.glmCache=null;++this.generation;if(this.timer)clearInterval(this.timer);if(this.moveTimer)clearTimeout(this.moveTimer);this.map?.off('moveend',this.move);this.clear();this.map=null;}
+ private move=()=>{if(this.moveTimer)clearTimeout(this.moveTimer);this.moveTimer=setTimeout(()=>{
+  const p=this.product;if(!p)return;
+  // A TAKE changes the camera while NOAA frame discovery is still outstanding.
+  // Do not cancel that request with a load of a nonexistent/old timeline index.
+  if(p.kind==='grid'&&this.discovery&&!this.discovery.signal.aborted)return;
+  if(p.kind==='grid'&&!this.snapshot.frames.length){void this.refresh();return;}
+  if(p.kind==='grid'||this.snapshot.settings.background!=='none')void this.loadFrame(this.snapshot.index);
+ },450);};
+ select(product:Product|null,settings:SceneSettings){const changed=product?.id!==this.product?.id;this.product=product;if(changed){if(this.moveTimer){clearTimeout(this.moveTimer);this.moveTimer=null;}this.discovery=null;this.gridCache.clear();this.glmCache=null;this.abort?.abort();++this.generation;this.clear();this.emit({...emptyPack(),productId:product?.id??null,settings,status:product?'Waiting for map…':'OFF'});if(product&&this.map)void this.refresh();}else{
    const prev=this.snapshot.settings;
    if(prev.forecastModel!==settings.forecastModel&&product?.family==='futurecast'){
     this.abort?.abort();this.gridCache.clear();this.clear();
@@ -42,14 +49,28 @@ export class SynopticRuntime {
   m.addLayer({id:this.layers[0],type:'fill',source:this.source,filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':['coalesce',['get','_color'],'#e16675'],'fill-opacity':.35}},anchor);
   m.addLayer({id:this.layers[1],type:'line',source:this.source,paint:{'line-color':['coalesce',['get','_stroke'],['get','_color'],'#ffffff'],'line-width':['case',['boolean',['get','_analysis'],false],1,2]}},anchor);
   m.addLayer({id:this.layers[2],type:'circle',source:this.source,filter:['==',['geometry-type'],'Point'],paint:{'circle-color':['coalesce',['get','_color'],'#ffe64e'],'circle-radius':['case',['boolean',['get','_analysis'],false],0,5],'circle-stroke-width':1,'circle-stroke-color':'#17243a','circle-opacity':['coalesce',['get','_alpha'],1]}},anchor);
-  m.addLayer({id:this.layers[3],type:'symbol',source:this.source,filter:['==',['geometry-type'],'Point'],layout:{'text-field':['coalesce',['get','_label'],''],'text-size':15,'text-offset':[0,1.2]},paint:{'text-color':'white','text-halo-color':'#122238','text-halo-width':2}});this.apply();
+  m.addLayer({id:this.layers[3],type:'symbol',source:this.source,filter:['==',['geometry-type'],'Point'],layout:{'text-field':['coalesce',['get','_label'],''],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],3,13,7,16,10,19,14,23],'text-offset':['case',['boolean',['get','_analysis'],false],['literal',[0,0]],['literal',[0,1.2]]],'text-anchor':'center','text-padding':2},paint:{'text-color':'white','text-halo-color':'#122238','text-halo-width':2}});this.apply();
  }
  private async image(payload:Payload,signal:AbortSignal,channel='weather'){const m=this.map;if(!m||!payload.image||!payload.coordinates)return;const id=`${this.source}-image-${channel}-${++this.imageSerial}`;this.imageIds.push(id);
   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('Weather image failed to render')),15000);const cancel=()=>finish(new DOMException('Cancelled','AbortError'));const loaded=(e:{sourceId?:string;isSourceLoaded?:boolean})=>{if(e.sourceId===id&&e.isSourceLoaded)finish();};let settled=false;const finish=(e?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);m.off('sourcedata',loaded);signal.removeEventListener('abort',cancel);if(e){if(m.getLayer(id))m.removeLayer(id);if(m.getSource(id))m.removeSource(id);this.imageIds=this.imageIds.filter(x=>x!==id);reject(e);}else resolve();};m.on('sourcedata',loaded);signal.addEventListener('abort',cancel,{once:true});try{if(signal.aborted){cancel();return;}m.addSource(id,{type:'image',url:payload.image!,coordinates:payload.coordinates as [[number,number],[number,number],[number,number],[number,number]]});m.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':0,'raster-fade-duration':0,'raster-resampling':this.snapshot.productId==='mrms-type'?'nearest':'linear'}},m.getLayer('rbrwx-county-boundary')?'rbrwx-county-boundary':undefined);}catch(e){finish(e as Error);}});
   if(signal.aborted)return;for(const old of this.imageIds.filter(x=>x!==id&&x.includes(`-${channel}-`))){if(m.getLayer(old))m.removeLayer(old);if(m.getSource(old))m.removeSource(old);}this.imageIds=this.imageIds.filter(x=>!x.includes(`-${channel}-`)||x===id);m.setPaintProperty(id,'raster-opacity',this.snapshot.settings.opacity);
  }
- async refresh(){this.glmCache=null;const p=this.product;if(!p||!this.map)return;if(p.kind==='grid'){const abort=new AbortController();this.abort?.abort();this.abort=abort;try{this.emit({status:'Discovering NOAA frames…'});const frames=await gridFrames(p,abort.signal,this.snapshot.settings.forecastModel??'hrrr');if(abort.signal.aborted)return;if(!frames.length)throw Error('No fresh published frames');const initial=p.family==='futurecast'?Math.max(0,frames.findIndex(f=>f.time>=Date.now())):frames.length-1;this.emit({frames,index:initial});await this.loadFrame(initial);}catch(e){if(!abort.signal.aborted){this.clear();this.emit({payload:null,backgroundPayload:null,status:`UNAVAILABLE · ${String(e)}`});}}}else await this.loadFrame(0);}
- async loadFrame(index:number){const p=this.product,map=this.map;if(!p||!map)return;this.abort?.abort();const abort=new AbortController();this.abort=abort;const gen=++this.generation;this.emit({status:'Loading official weather…'});
+ async refresh(){this.glmCache=null;const p=this.product;if(!p||!this.map)return;if(p.kind==='grid'){
+  const abort=new AbortController();this.abort?.abort();this.abort=abort;this.discovery=abort;
+  try{this.emit({status:'Discovering NOAA frames…'});const frames=await gridFrames(p,abort.signal,this.snapshot.settings.forecastModel??'hrrr');
+   if(abort.signal.aborted||this.discovery!==abort||this.product!==p)return;
+   if(!frames.length)throw Error('No fresh published frames');
+   const initial=p.family==='futurecast'?Math.max(0,frames.findIndex(f=>f.time>=Date.now())):frames.length-1;
+   this.discovery=null;this.emit({frames,index:initial});await this.loadFrame(initial);
+  }catch(e){if(!abort.signal.aborted&&this.discovery===abort){this.clear();this.emit({payload:null,backgroundPayload:null,status:`UNAVAILABLE · ${String(e)}`});}}
+  finally{if(this.discovery===abort)this.discovery=null;}
+ }else await this.loadFrame(0);}
+ async loadFrame(index:number){const p=this.product,map=this.map;if(!p||!map)return;
+  if(p.kind==='grid'){
+   if(this.discovery&&!this.discovery.signal.aborted)return;
+   if(!this.snapshot.frames[index]){if(!this.snapshot.frames.length)void this.refresh();return;}
+  }
+  this.abort?.abort();const abort=new AbortController();this.abort=abort;const gen=++this.generation;this.emit({status:'Loading official weather…'});
   try{let payload:Payload;
    if(p.kind==='manual')payload={time:null,expires:null,note:'OPERATOR FORECAST · manually positioned objects'};
    else if(p.kind==='surface')payload=await surfacePayload(abort.signal);

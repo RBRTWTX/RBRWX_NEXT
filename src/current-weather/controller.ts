@@ -104,6 +104,19 @@ const heatIndexStops: ColorStop[] = [
   { value: 140, rgba: [86, 38, 100, 255] },
 ];
 
+export function currentFieldWeatherKey(field: CurrentConditionField, units: Options['units']) {
+  const table = field==='humidity'?humidityStops:field==='heatIndex'?heatIndexStops:temperatureStops;
+  if(table.length<2)return undefined;
+  const min=table[0].value,max=table.at(-1)!.value;
+  const position=(value:number)=>(value-min)/(max-min)*100;
+  const label=(value:number)=>String(Math.round(field!=='humidity'&&units==='metric'?(value-32)*5/9:value));
+  const stride=Math.max(1,Math.ceil(table.length/7));
+  return {
+    id:`renderer.current.${field}.${units}`, name:currentConditionTitles[field],unit:field==='humidity'?'%':units==='metric'?'°C':'°F',source:'Current conditions renderer',bins:[],
+    gradient:`linear-gradient(to right,${table.map(stop=>`rgba(${stop.rgba[0]},${stop.rgba[1]},${stop.rgba[2]},${stop.rgba[3]/255}) ${position(stop.value)}%`).join(',')})`,
+    ticks:table.filter((_,i)=>i===0||i===table.length-1||(i%stride===0&&i<table.length-stride/2)).map(stop=>({label:label(stop.value),position:position(stop.value)}))
+  };
+}
 function interpolateColor(stops: ColorStop[], value: number, fallback: Rgba): Rgba {
   if (!stops.length) return fallback;
   if (value <= stops[0].value) return stops[0].rgba;
@@ -283,7 +296,7 @@ export class CurrentWeatherController {
           'text-font': ['Noto Sans Bold'], 'text-anchor': 'center', 'text-allow-overlap': false, 'text-ignore-placement': false,
         },
         paint: { 'text-color': '#ffffff', 'text-halo-color': '#07111a', 'text-halo-width': 2.2, 'text-opacity': this.options.opacity },
-      }, this.anchor);
+      });
       map.on('moveend', this.move); await this.loadObservations(generation);
       if (generation !== this.generation) return;
       this.refreshInterval = setInterval(() => void this.loadObservations(generation), 300000);
@@ -388,6 +401,7 @@ export class CurrentWeatherController {
       const states = observations.map(o => freshness(o.time, 90, o.cached));
       const status = states.includes('unavailable') ? 'unavailable' : states.includes('stale') ? 'stale' : states.includes('cached') ? 'cached' : 'fresh';
       const validCount = observations.filter(o => observationFieldValue(o, field) !== null).length;
+      if(!validCount){this.emit({status:'unavailable',time:null,message:`No recent valid NWS ${currentConditionTitles[field].toLowerCase()} values in view`});return;}
       this.emit({ status, time: Math.min(...observations.map(o => o.time)), message: `NWS ${currentConditionTitles[field].toLowerCase()} · ${status.toUpperCase()} · ${validCount} values across ${observations.length} sampled stations${excluded ? ` · ${excluded} expired reports excluded` : ''}` });
     } else this.emit({status: 'unavailable', time: null, message: 'NWS current conditions unavailable · no recent station reports'});
   }

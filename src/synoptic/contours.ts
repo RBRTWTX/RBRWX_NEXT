@@ -1,10 +1,10 @@
 import type {FeatureCollection,Feature} from 'geojson';
 /** Marching squares on a display grid. Coordinates follow the raster's Mercator sampling. */
-export function analyzedObjects(values:Float32Array,width:number,height:number,bounds:number[],levels:number[]):FeatureCollection{
+export function analyzedObjects(values:Float32Array,width:number,height:number,bounds:number[],levels:number[],suffix='',labelSpacing:{x:number;y:number}={x:110,y:85}):FeatureCollection{
  const [west,south,east,north]=bounds,merc=(lat:number)=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360)),yn=merc(north),ys=merc(south);
  const position=(x:number,y:number)=>[west+(east-west)*(x+.5)/width,(2*Math.atan(Math.exp(yn+(ys-yn)*(y+.5)/height))-Math.PI/2)*180/Math.PI];
  const features:Feature[]=[];
- for(let y=45;y<height;y+=85)for(let x=45;x<width;x+=110){const v=values[y*width+x];if(Number.isFinite(v))features.push({type:'Feature',geometry:{type:'Point',coordinates:position(x,y)},properties:{_label:String(Math.round(v)),_color:'#ffffff',_analysis:true}});}
+ for(let y=Math.floor(labelSpacing.y/2);y<height;y+=labelSpacing.y)for(let x=Math.floor(labelSpacing.x/2);x<width;x+=labelSpacing.x){const v=values[y*width+x];if(Number.isFinite(v))features.push({type:'Feature',geometry:{type:'Point',coordinates:position(x,y)},properties:{_label:`${Math.round(v)}${suffix}`,_color:'#ffffff',_analysis:true}});}
  const stride=6;
  for(const level of levels){const lines:number[][][]=[];
   for(let y=0;y<height-stride;y+=stride)for(let x=0;x<width-stride;x+=stride){

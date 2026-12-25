@@ -174,3 +174,7 @@
 
 .rbrwx-broadcast-workspace .operator-map-layer.operator-map-layer--graphic-radar{z-index:9;pointer-events:none;background:transparent}
 .rbrwx-broadcast-workspace .operator-map-layer--graphic-radar .maplibregl-map{background:transparent}
+.rbrwx-broadcast-workspace .operator-temperature-controls{display:grid;gap:6px;padding:7px 0;font-size:12px;line-height:1.4}
+.rbrwx-broadcast-workspace .operator-temperature-controls label{display:flex;align-items:center;gap:7px}
+.rbrwx-broadcast-workspace .operator-temperature-controls small{color:#bccbdd;overflow-wrap:anywhere;}
+.rbrwx-broadcast-workspace .observed-temp-credit{position:absolute;bottom:1.4%;left:1.8%;font:bold clamp(8px,1.05vw,13px) Arial,sans-serif;letter-spacing:.04em;color:white;background:#102a46dc;padding:4px 7px;z-index:5;pointer-events:none;}

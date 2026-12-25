@@ -1,3 +1,5 @@
+import '../graphics.css';
+import { useState } from 'react';
 import { binColor, resolveWeatherKey, weatherKeys, type WeatherKey } from './model';
 /** The title and its key share one transform and one font; no overlay controls. */
 export function KeyStrip({ value, thumbnail = false }: { value: WeatherKey; thumbnail?: boolean }) {
@@ -18,16 +20,19 @@ export function TitleKey({ value }: { value: WeatherKey }) {
     <KeyStrip value={value} />
   </div>;
 }
-export function KeysMenu({ selection, weatherKeyId, disabled, choose, extraKeys = [] }: {
-  extraKeys?: readonly WeatherKey[]; selection: string; weatherKeyId?: string; disabled: boolean; choose: (id: string) => void;
+export function KeysMenu({ selection, weatherKeyId, disabled, choose, autoName, extraKeys = [], expanded=false }: {
+  expanded?:boolean; autoName?:string; extraKeys?: readonly WeatherKey[]; selection: string; weatherKeyId?: string; disabled: boolean; choose: (id: string) => void;
 }) {
+  const [query, setQuery] = useState('');
   const automatic = resolveWeatherKey('auto', weatherKeyId, extraKeys);
-  return <details className="wxg-keys-menu">
-    <summary>Keys</summary>
+  const choices = [...extraKeys, ...weatherKeys].filter((key,index,keys)=>keys.findIndex(candidate=>candidate.id===key.id)===index).filter(key=>`${key.name} ${key.unit}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <details className="wxg-keys-menu" open={expanded||undefined}>
+    <summary>WEATHER KEY LIBRARY</summary>
     <div className="wxg-key-options" role="group" aria-label="Weather color keys">
-      <button type="button" disabled={disabled} aria-pressed={selection === 'auto'} onClick={() => choose('auto')}>Match scene · {automatic?.name ?? 'No weather key'}</button>
+      <input aria-label="Search weather keys" placeholder="Search weather keys…" value={query} onChange={e=>setQuery(e.target.value)}/>
+      <button type="button" disabled={disabled} aria-pressed={selection === 'auto'} onClick={() => choose('auto')}>Match scene · {automatic?.name ?? autoName ?? 'No weather key'}</button>
       <button type="button" disabled={disabled} aria-pressed={selection === 'none'} onClick={() => choose('none')}>None</button>
-      {[...weatherKeys,...extraKeys].filter((key,index,keys)=>keys.findIndex(candidate=>candidate.id===key.id)===index).map(key => <button type="button" disabled={disabled} key={key.id} aria-pressed={selection === key.id} onClick={() => choose(key.id)}>
+      {choices.map(key => <button type="button" disabled={disabled} key={key.id} aria-pressed={selection === key.id} onClick={() => choose(key.id)}>
         <span>{key.name}{key.unit && ` · ${key.unit}`}</span><KeyStrip value={key} thumbnail />
       </button>)}
     </div>

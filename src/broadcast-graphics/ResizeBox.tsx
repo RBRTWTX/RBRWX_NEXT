@@ -19,7 +19,7 @@ export function resizeBox(start:Box,dx:number,dy:number,edge:string,canvas:{widt
  if(edge==='s')return {...start,height:clamp(h+py,2,100-start.y)};
  const height=clamp(h-py,2,start.y+h);return {...start,height,y:start.y+h-height};
 }
-export function ResizeBox({history,box,edit,textOnly=false,label,children,className='',style={},avoidCollisions=false}:{history?:(action:HistoryAction)=>void;avoidCollisions?:boolean;box:Box;edit?:(box:Box)=>void;textOnly?:boolean;label:string;children:ReactNode;className?:string;style?:CSSProperties}){
+export function ResizeBox({history,box,edit,textOnly=false,label,children,className='',style={},avoidCollisions=false,onOpenSettings}:{onOpenSettings?:()=>void;history?:(action:HistoryAction)=>void;avoidCollisions?:boolean;box:Box;edit?:(box:Box)=>void;textOnly?:boolean;label:string;children:ReactNode;className?:string;style?:CSSProperties}){
  const ref=useRef<HTMLDivElement>(null),drag=useRef<{box:Box;x:number;y:number;edge:string;canvas:DOMRect;rect:DOMRect;text:boolean}|null>(null);
  const [controls,setControls]=useState(false);
  const [safeY,setSafeY]=useState<number|null>(null),[blocked,setBlocked]=useState(false);
@@ -29,7 +29,7 @@ export function ResizeBox({history,box,edit,textOnly=false,label,children,classN
  const y=candidates.filter(y=>y>=0&&y+h<=100).sort((a,b)=>Math.abs(a-box.y)-Math.abs(b-box.y)).find(y=>bars.every(r=>canvas.top+(y+h)*canvas.height/100<=r.top-3||canvas.top+y*canvas.height/100>=r.bottom+3));
  setSafeY(y??null);setBlocked(y===undefined);};check();const timer=setInterval(check,200);return()=>clearInterval(timer);},[avoidCollisions,box.x,box.y,box.width,box.height]);
  return <div ref={ref} className={`wx-resize-box ${className}`} style={{...style,visibility:avoidCollisions&&blocked?'hidden':undefined,left:`${box.x}%`,top:`${safeY??box.y}%`,width:`${box.width}%`,height:box.height===undefined?undefined:`${box.height}%`,'--box-font-scale':box.fontScale??1} as CSSProperties}
- onContextMenu={e=>{if(!edit)return;e.preventDefault();e.stopPropagation();setControls(v=>!v);}}
+ onContextMenu={e=>{if(!edit)return;e.preventDefault();e.stopPropagation();if(onOpenSettings)onOpenSettings();else setControls(v=>!v);}}
  onPointerDown={e=>{if(!edit||e.button!==0||(e.target as HTMLElement).isContentEditable||(e.target as HTMLElement).closest('[data-inline-text="true"], .wx-inline-controls'))return;const edge=(e.target as HTMLElement).dataset.edge??'';drag.current={box:{...box,y:safeY??box.y},x:e.clientX,y:e.clientY,edge,canvas:ref.current!.parentElement!.getBoundingClientRect(),rect:ref.current!.getBoundingClientRect(),text:textOnly||e.altKey};e.stopPropagation();}}
  onPointerMove={e=>{const d=drag.current;if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>3){e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.setPointerCapture(e.pointerId);edit?.(resizeBox(d.box,e.clientX-d.x,e.clientY-d.y,d.edge,d.canvas,d.rect,d.text));}}}
  onPointerUp={e=>{drag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}

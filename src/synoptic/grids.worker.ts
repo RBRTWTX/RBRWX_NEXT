@@ -89,7 +89,10 @@ self.onmessage=async(event:MessageEvent<{bytes:ArrayBuffer;secondaryBytes?:Array
    const off=(y*width+x)*4;for(let c=0;c<3;c++)rgba[off+c]=color[c];rgba[off+3]=255;
   }
   const [lo,hi]=p.range??[0,100],levels=Array.from({length:Math.floor((hi-lo)/10)+1},(_,i)=>lo+i*10);
-  const data=p.family==='analysis'&&p.id!=='rtma-temp-change'?analyzedObjects(values,width,height,[west,south,east,north],levels):undefined;
+  const isTemperature=p.units==='°F'||p.units==='°F Δ';
+  const numeric=p.family==='analysis'||(p.family==='futurecast'&&isTemperature);
+  // Use the same decoded grid (not live observations for future valid times).
+  const data=numeric?analyzedObjects(values,width,height,[west,south,east,north],p.family==='analysis'?levels:[],isTemperature?'°':''):undefined;
   self.postMessage({time,validTime,rgba,width,height,data}, {transfer:[rgba.buffer]});
  }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };

@@ -9,3 +9,8 @@ export function imageryPresentation(product:Product,options:Options,site='KEWX')
  if(product==='satellite'&&feed!=='longwave')return {title:`GOES ${feed.replaceAll('_',' ')} Satellite`,weatherKeyId:'none',legendTitle:`GOES ${feed.replaceAll('_',' ')} · NOAA service key`,legendUrl:`https://nowcoast.noaa.gov/geoserver/satellite/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetLegendGraphic&FORMAT=image/png&LAYER=goes_${feed}_imagery`};
  return {};
 }
+
+export function reflectivityServicePresentation(site='KEWX') {
+ const id=/^[A-Z0-9]{4}$/.test(site)?site.toLowerCase():'kewx';
+ return {weatherKeyId:undefined,legendTitle:'NWS reflectivity',legendUrl:`https://opengeo.ncep.noaa.gov/geoserver/${id}/ows?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetLegendGraphic&FORMAT=image/png&LAYER=${id}_sr_bref`};
+}

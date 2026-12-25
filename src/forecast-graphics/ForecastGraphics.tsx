@@ -504,15 +504,16 @@ function AddMenu() {
   </>;
 }
 
-export function ForecastGraphicEditorStage() {
+const legacyHeaderIds=new Set(["header-panel","header-accent","header-title","header-location","header-updated"]);
+export function ForecastGraphicEditorStage({programTitle=false}:{programTitle?:boolean}={}) {
   const graphics = useForecastGraphics();
   const ref = useRef<HTMLDivElement>(null);
   const layout = useStageScale(ref);
   if (!graphics.active) return null;
-  return <section ref={ref} className="forecast-graphic-stage forecast-graphic-stage--editor" aria-label={`${graphics.title} graphic editor`} onPointerDown={event => { if (event.target === event.currentTarget) graphics.select(null); }}>
+  return <section ref={ref} className={`forecast-graphic-stage forecast-graphic-stage--editor${programTitle?" forecast-graphic-stage--program-title":""}`} aria-label={`${graphics.title} graphic editor`} onPointerDown={event => { if (event.target === event.currentTarget) graphics.select(null); }}>
     <div className="forecast-graphic-design" style={{ left: layout.left, top: layout.top, transform: `scale(${layout.scale})` }} onPointerDown={event => { if (event.target === event.currentTarget) graphics.select(null); }}>
       <div className="forecast-graphic-background" />
-      {graphics.objects.slice().sort((a, b) => a.z - b.z).map(item => <EditableObject key={`${graphics.sceneId}:${item.id}`} item={item} scale={layout.scale} />)}
+      {graphics.objects.filter(item=>!programTitle||!legacyHeaderIds.has(item.id)).sort((a, b) => a.z - b.z).map(item => <EditableObject key={`${graphics.sceneId}:${item.id}`} item={item} scale={layout.scale} />)}
     </div>
     <AddMenu />
 
@@ -561,12 +562,12 @@ export function ForecastGraphicTools() {
   </section>;
 }
 
-export function ForecastGraphicObjectList() {
+export function ForecastGraphicObjectList({programTitle=false}:{programTitle?:boolean}={}) {
   const graphics = useForecastGraphics();
   if (!graphics.active) return null;
   return <>
     <div className="operator-object-list__row"><span>Scene</span><b>{graphics.title}</b></div>
-    {graphics.objects.slice().sort((a, b) => b.z - a.z).map(item => <button
+    {graphics.objects.filter(item=>!programTitle||!legacyHeaderIds.has(item.id)).sort((a, b) => b.z - a.z).map(item => <button
       key={item.id}
       type="button"
       className={`forecast-object-list__row${graphics.selectedId === item.id ? ' forecast-object-list__row--selected' : ''}`}

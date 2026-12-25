@@ -23,8 +23,10 @@ export const EMPTY_CENSUS_COUNTY_DATA: CensusCountyData = {
   labels: { type: 'FeatureCollection', features: [] },
 };
 
-const COUNTY_MIN_ZOOM = 5.8;
-const MAX_QUERY_SPAN_DEGREES = 40;
+export const COUNTY_MIN_ZOOM = 3.2;
+const MAX_QUERY_SPAN_DEGREES = 20;
+const MAX_QUERY_LAT_SPAN = 15;
+const PAGE_SIZE = 500;
 
 type Envelope = readonly [west: number, south: number, east: number, north: number];
 
@@ -85,7 +87,7 @@ function parseCountyCollection(value: unknown): CensusCountyData {
   };
 }
 
-function buildQueryUrl([west, south, east, north]: Envelope): string {
+function buildQueryUrl([west, south, east, north]: Envelope, zoom: number, offset: number): string {
   const params = new URLSearchParams({
     where: '1=1',
     geometry: `${west},${south},${east},${north}`,
@@ -96,7 +98,10 @@ function buildQueryUrl([west, south, east, north]: Envelope): string {
     returnGeometry: 'true',
     outSR: '4326',
     geometryPrecision: '5',
-    resultRecordCount: '10000',
+    resultRecordCount: String(PAGE_SIZE),
+    resultOffset: String(offset),
+    orderByFields: 'OBJECTID ASC',
+    maxAllowableOffset: String(zoom<5 ? .035 : zoom<7 ? .008 : zoom<9 ? .002 : .00025),
     f: 'geojson',
   });
   return `${BROADCAST_PROVIDERS.censusCountyLayer}/query?${params.toString()}`;
@@ -132,13 +137,14 @@ function queryEnvelopes(bounds: LngLatBounds): Envelope[] {
   const width = rawEast - rawWest;
 
   if (width <= 0 || south >= north) return [];
-  if (width >= 360) return [[-180, south, 180, north]];
+
 
   let west = normalizeLongitude(rawWest);
   let east = west + width;
   const envelopes: Envelope[] = [];
 
-  if (east <= 180) {
+  if(width >= 360) { envelopes.push([-180,south,180,north]); }
+  else if (east <= 180) {
     envelopes.push([west, south, east, north]);
   } else {
     envelopes.push([west, south, 180, north]);
@@ -151,7 +157,7 @@ function queryEnvelopes(bounds: LngLatBounds): Envelope[] {
     let cursor = segmentWest;
     while (cursor < segmentEast) {
       const chunkEast = Math.min(segmentEast, cursor + MAX_QUERY_SPAN_DEGREES);
-      if (chunkEast > cursor) chunked.push([cursor, segmentSouth, chunkEast, segmentNorth]);
+      if (chunkEast > cursor) for(let y=segmentSouth;y<segmentNorth;y+=MAX_QUERY_LAT_SPAN)chunked.push([cursor,y,chunkEast,Math.min(segmentNorth,y+MAX_QUERY_LAT_SPAN)]);
       cursor = chunkEast;
     }
   }
@@ -164,19 +170,31 @@ export function countyViewportKey(bounds: LngLatBounds, zoom: number): string {
   const q = (value: number) => Math.round(value * 4) / 4;
   const envelopes = queryEnvelopes(bounds);
   if (envelopes.length === 0) return 'hidden';
-  return envelopes.map((envelope) => envelope.map(q).join(':')).join('|');
+  return `${zoom<5?'coarse':zoom<7?'regional':zoom<9?'local':'detail'}:${envelopes.map((envelope) => envelope.map(q).join(':')).join('|')}`;
 }
 
-async function fetchEnvelope(envelope: Envelope, signal: AbortSignal): Promise<CensusCountyData> {
-  const response = await fetch(buildQueryUrl(envelope), {
-    signal,
-    headers: { Accept: 'application/geo+json, application/json' },
-  });
-
-  if (!response.ok) throw new Error(`Census county request failed: HTTP ${response.status}.`);
-  return parseCountyCollection(await response.json());
+async function fetchEnvelope(envelope: Envelope, zoom:number, signal: AbortSignal): Promise<CensusCountyData> {
+  const features:CensusCountyPolygon[]=[];
+  // ArcGIS feature transfer limits vary by layer. Request bounded, stable pages
+  // and stop rather than silently showing an incomplete county network.
+  for(let offset=0, page=0;page<25;page++){
+    signal.throwIfAborted();
+    const response = await fetch(buildQueryUrl(envelope,zoom,offset), {
+      signal:AbortSignal.any([signal,AbortSignal.timeout(25000)]),
+      headers: { Accept: 'application/geo+json, application/json' },
+    });
+    if (!response.ok) throw new Error(`Census county request failed: HTTP ${response.status}.`);
+    const body=await response.json();
+    const parsed=parseCountyCollection(body);
+    features.push(...parsed.boundaries.features);
+    const count=Array.isArray(body.features)?body.features.length:0;
+    if(!count||(!body.exceededTransferLimit&&!body.properties?.exceededTransferLimit&&count<PAGE_SIZE))
+      return parseCountyCollection({type:'FeatureCollection',features});
+    offset+=count;
+  }
+  throw Error('Census county response exceeded safe page limit');
 }
-
+const countyCache=new Map<string,CensusCountyData>();
 export async function fetchCensusCounties(
   bounds: LngLatBounds,
   zoom: number,
@@ -187,8 +205,11 @@ export async function fetchCensusCounties(
   const envelopes = queryEnvelopes(bounds);
   if (envelopes.length === 0) return EMPTY_CENSUS_COUNTY_DATA;
 
-  const responses = await Promise.all(envelopes.map((envelope) => fetchEnvelope(envelope, signal)));
+  const key=countyViewportKey(bounds,zoom),cached=countyCache.get(key);if(cached)return cached;
+  const responses:CensusCountyData[]=[];
+  for(let i=0;i<envelopes.length;i+=4)responses.push(...await Promise.all(envelopes.slice(i,i+4).map(envelope=>fetchEnvelope(envelope,zoom,signal))));
   const polygons = dedupePolygons(responses.flatMap((response) => response.boundaries.features));
   const polygonData: CensusCountyData = parseCountyCollection({ type: 'FeatureCollection', features: polygons });
+  countyCache.set(key,polygonData);while(countyCache.size>8)countyCache.delete(countyCache.keys().next().value!);
   return polygonData;
 }

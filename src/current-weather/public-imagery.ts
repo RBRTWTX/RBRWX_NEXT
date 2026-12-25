@@ -656,3 +656,13 @@ export class RadarImagery {
     this.listener = null;
   }
 }
+
+/** Matches the SLD used for site reflectivity, including its internal color stops. */
+export function radarScopeWeatherKey() {
+  const stops=RADARSCOPE_STOPS, min=stops[0].value, max=stops.at(-1)!.value;
+  const position=(value:number)=>(value-min)/(max-min)*100;
+  const rgba=(color:PaletteStop['start'])=>`rgba(${color[0]},${color[1]},${color[2]},${color[3]/255})`;
+  return {id:'renderer.site-reflectivity',name:'Site reflectivity',unit:'dBZ',source:'Active site radar palette',bins:[],
+    gradient:`linear-gradient(to right,${stops.flatMap((s,i)=>[`${rgba(s.start)} ${position(s.value)}%`,...(stops[i+1]?[`${rgba(s.end??stops[i+1].start)} ${position(stops[i+1].value-.001)}%`]:[])]).join(',')})`,
+    ticks:[0,20,40,60,80].map(value=>({label:String(value),position:position(value)}))};
+}

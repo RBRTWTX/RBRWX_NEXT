@@ -445,3 +445,7 @@
 .rbrwx-broadcast-workspace .forecast-resize-handle{opacity:0;border:0;box-shadow:none;background:transparent}
 .rbrwx-broadcast-workspace .forecast-object__text[contenteditable=true]{background:transparent;box-shadow:none;padding:0;outline:none}
 .rbrwx-broadcast-workspace .forecast-object__text{overflow-wrap:anywhere}
+
+/* Reserve the top edge for the shared program title. Operator-only add menu opens upward. */
+.rbrwx-broadcast-workspace .forecast-graphic-stage--program-title .forecast-add-menu{top:auto;bottom:8px;right:8px}
+.rbrwx-broadcast-workspace .forecast-graphic-stage--program-title .forecast-add-menu__panel{top:auto;bottom:30px}

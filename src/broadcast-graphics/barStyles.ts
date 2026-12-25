@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
 export type BarTarget = 'title' | 'lower' | 'ticker' | 'status';
-export type BarDesign = 'current' | 'cp3a' | 'studio' | 'classic';
+export type BarDesign = 'current' | 'cp3a' | 'studio' | 'classic' | 'broadcast';
 export interface BarAppearance {
   design: BarDesign;
   textSizing?: boolean;
@@ -14,6 +14,7 @@ export interface BarAppearance {
 }
 export type BarStyles = Partial<Record<BarTarget, BarAppearance>>;
 export const BAR_DESIGNS = [
+  { id: 'broadcast', name: 'RBRWX Broadcast', description: 'Light headline, navy key rail, restrained cyan accent.', top: '#f2f6fb', bottom: '#cad9e8', accent: '#32a5c8', text: '#102b49' },
   { id: 'current', name: 'Current · Steel', description: 'Clean steel title with a narrow metallic edge.', top: '#60758d', bottom: '#0a1931', accent: '#8b9eb6', text: '#ffffff' },
   { id: 'cp3a', name: 'CP3A Original', description: 'Original candidate gloss, navy body and silver rails.', top: '#60758d', bottom: '#0a1931', accent: '#adbdce', text: '#ffffff' },
   { id: 'studio', name: 'Studio Edge', description: 'Graphite face, bold color edge and inset rule.', top: '#303c4b', bottom: '#131d2a', accent: '#35b5ee', text: '#ffffff' },
@@ -37,7 +38,7 @@ export function resolveBarAppearance(value?: Partial<BarAppearance>) {
   };
 }
 
-// Undefined keeps the existing renderer's appearance exactly as it was before this feature.
+// Undefined uses the default of the owning renderer.
 export function barPresentation(value?: BarAppearance): { design?: string; style?: CSSProperties } {
   if (!value) return {};
   const resolved = resolveBarAppearance(value);

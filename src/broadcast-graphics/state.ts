@@ -1,7 +1,7 @@
 import type {Box} from './ResizeBox';
 import type { BarStyles } from './barStyles';
 export type Kind = 'title' | 'lower' | 'ticker';
-export interface Scene {legendUrl?:string;legendTitle?:string; id: string; title: string; weatherKeyId?: string }
+export interface Scene { autoTitle?:boolean; time?:string; subtitle?:string; titleOptions?:readonly {id:string;title:string}[]; legendUrl?:string;legendTitle?:string; id: string; title: string; weatherKeyId?: string }
 export interface Layout { x: number; y: number; scale: number }
 export interface Copy { barStyles?: BarStyles; barBoxes?: Partial<Record<Kind,Box>>; keySelection?: string; manual: boolean; title: string; lower: string; ticker: string }
 export const sizes = { title: [1872, 108], lower: [1766, 120], ticker: [1766, 56] } as const;

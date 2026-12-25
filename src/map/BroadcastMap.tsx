@@ -92,6 +92,7 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
     let initialCountyResolved = false;
     let countyAbort: AbortController | null = null;
     let lastCountyKey = '';
+    let countyRetry:ReturnType<typeof setTimeout>|undefined;
 
     const reportHealth = () => {
       if (hardFailure) {
@@ -135,7 +136,9 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
       lastCountyKey = key;
 
       countyAbort?.abort();
-      countyAbort = new AbortController();
+      if(countyRetry)clearTimeout(countyRetry);
+      const request=new AbortController();
+      countyAbort=request;
 
       const boundarySource = map.getSource(BROADCAST_SOURCE_IDS.countyBoundaries) as GeoJSONSource | undefined;
       const labelSource = map.getSource(BROADCAST_SOURCE_IDS.countyLabels) as GeoJSONSource | undefined;
@@ -151,17 +154,19 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
       }
 
       try {
-        const counties = await fetchCensusCounties(map.getBounds(), map.getZoom(), countyAbort.signal);
-        if (countyAbort.signal.aborted) return;
+        const counties = await fetchCensusCounties(map.getBounds(), map.getZoom(), request.signal);
+        if (request.signal.aborted || countyAbort!==request) return;
         boundarySource.setData(counties.boundaries);
         labelSource.setData(counties.labels);
         problems.delete('census-counties');
         initialCountyResolved = true;
         reportHealth();
       } catch (error) {
-        if (countyAbort.signal.aborted) return;
+        if (request.signal.aborted || countyAbort!==request) return;
         const message = error instanceof Error ? error.message : String(error);
-        problems.set('census-counties', `Authoritative county source unavailable: ${message}`);
+        problems.set('census-counties', `Authoritative county source unavailable: ${message}; retrying.`);
+        lastCountyKey='';
+        countyRetry=setTimeout(()=>void refreshCounties(),15000);
         initialCountyResolved = true;
         reportHealth();
       }
@@ -226,6 +231,7 @@ export function BroadcastMap({ basemapMode, visibility, onHealthChange, onCamera
 
     return () => {
       countyAbort?.abort();
+      if(countyRetry)clearTimeout(countyRetry);
       resizeObserver.disconnect();
       releaseExtension?.();
       map.remove();

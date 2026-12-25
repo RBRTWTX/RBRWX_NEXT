@@ -1,3 +1,4 @@
+import {useProgramTitle} from './ProgramTitle';
 import {ForecastLocationControls} from '../forecast-graphics/ForecastGraphics';
 import {useSceneRecords,type HistoryAction} from '../broadcast-graphics/sceneDocuments';
 import {isOperatorCommand} from './operatorCommands';
@@ -16,7 +17,7 @@ import type{Options}from'../current-weather/model';
 import'./onAirMenu.css';
 interface LayerPreset {name:string;center:[number,number];zoom:number;bearing:number;pitch:number;radar:boolean;radarOptions:Options;radarSite:string|null;weather:ReturnType<typeof useCurrentWeather>['product'];weatherOptions:Options;product:string|null;overlays:Record<string,boolean>;ewx:boolean;qpf:boolean;qpfOpacity:number}
 export function useLayerPresets(){const {programScene}=useBroadcast();const [presets]=useSceneRecords<LayerPreset>(`layer-presets:${programScene?.id??'startup'}`,()=>({}));return Object.fromEntries(Object.entries(presets).map(([id,p])=>[id,p.name]));}
-export function useOnAirCommands(){const broadcast=useBroadcast(),qpf=useQpf(),radar=useRadarOverlay(),forecast=useForecastGraphics(),weather=useCurrentWeather(),synoptic=useSynoptic(),tools=useOnAirTools(),graphics=useGraphics(),ewx=useEwxAlerts();
+export function useOnAirCommands(){const broadcast=useBroadcast(),qpf=useQpf(),radar=useRadarOverlay(),forecast=useForecastGraphics(),weather=useCurrentWeather(),synoptic=useSynoptic(),tools=useOnAirTools(),graphics=useGraphics(),ewx=useEwxAlerts(),title=useProgramTitle();
  const [presets,setPresets]=useSceneRecords<LayerPreset>(`layer-presets:${broadcast.programScene?.id??'startup'}`,()=>({}));
  return(command:string):boolean=>{
  if(!isOperatorCommand(command))return false;
@@ -37,8 +38,8 @@ export function useOnAirCommands(){const broadcast=useBroadcast(),qpf=useQpf(),r
   else {const index=Number(command.slice(5));if(useSyn&&synoptic.snapshot.frames[index])void synoptic.controller.loadFrame(index);else if(imagery&&imagery.snapshot.times[index]){imagery.controller.stop();void imagery.controller.seek(imagery.snapshot.times[index]);}}return true;
  }
 
- if(command==='bar-add'){if(forecast.active){forecast.showTitle();}else if(synoptic.active)synoptic.edit({titleVisible:true});else if(!graphics.visible.title)graphics.toggle('title');return true;}
- if(command==='bar-refresh'){if(forecast.active){forecast.showTitle(true);}else if(synoptic.active){const{title,time,...rest}=synoptic.snapshot.settings.textOverrides??{};synoptic.edit({titleVisible:true,title:'',textOverrides:rest});}else{graphics.edit({manual:false});if(!graphics.visible.title)graphics.toggle('title');}return true;}
+ if(command==='bar-add'){title.open();return true;}
+ if(command==='bar-refresh'){title.refresh();return true;}
  if(command==='ewx-toggle'){ewx.edit({enabled:!ewx.state.enabled});return true;}
  if(command==='ewx-refresh'){ewx.refresh();return true;}
  if(command==='radar-toggle'){radar.toggle();return true;}
@@ -63,7 +64,7 @@ export function BroadcastToolButtons({command,ewx=false,enabled={},draw=true,rad
  const summary=(icon:string,label:string)=><><ToolIcon name={icon}/><span>{label}</span></>;
  const exclusive=(e:React.SyntheticEvent<HTMLDetailsElement>)=>{if(e.currentTarget.open)e.currentTarget.parentElement?.querySelectorAll(':scope > details').forEach(node=>{if(node!==e.currentTarget)(node as HTMLDetailsElement).open=false;});};
  return <div className="onair-toolbar" aria-label="Broadcast tools">
- <IconButton icon="add" label="Add / show title bar" short="Title" onClick={()=>command('bar-add')}/><IconButton icon="refresh" label="Refresh title from scene" short="Title" onClick={()=>command('bar-refresh')}/>
+ <IconButton icon="add" label="Edit program title key" short="Title" onClick={()=>command('bar-add')}/><IconButton icon="refresh" label="Refresh title from scene" short="Title" onClick={()=>command('bar-refresh')}/>
  <details onToggle={exclusive}><summary>Edit history</summary><div className="onair-submenu">{(['undo','redo','save','restore','reset'] as const).map(a=><button key={a} onClick={()=>command(`edit:${a}`)}>{a==='save'?'Save point':a}</button>)}</div></details>
  <details onToggle={exclusive}><summary>Scene view presets</summary><div className="onair-submenu">{[1,2,3,4,5,6].map(id=><div key={id}><button disabled={!presets[id]} onClick={()=>command(`preset:load:${id}`)}>{id}: {presets[id]??'Empty'}</button><button onClick={()=>command(`preset:save:${id}`)}>Save {id}</button></div>)}</div></details>
  <IconButton icon="alerts" label={`EWX alert scroll ${ewx?'on':'off'}`} short="EWX" aria-pressed={ewx} onClick={()=>command('ewx-toggle')}/>

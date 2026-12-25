@@ -1,3 +1,6 @@
+import {ProgramTitleHost,ProgramTitleButton,ProgramTitleOverlay} from './ProgramTitle';
+import {useTemperatureOverlay} from '../current-weather/TemperatureOverlay';
+import {PRODUCTS} from '../synoptic/model';
 import {RadarOverlayProvider,useRadarOverlay,useGraphicRadarMap} from './RadarOverlay';
 import{IconButton,ToolIcon}from'./OnAirIcons';
 import{SessionControls}from'./SessionControls';
@@ -244,7 +247,9 @@ function ContextDock({
   healthMessage,
   hiddenMenuAvailable,
   setHiddenMenuAvailable,
+  temperatureEnabled, temperatureAvailable, temperatureStatus, toggleTemperature,
 }: {
+  temperatureEnabled:boolean; temperatureAvailable:boolean; temperatureStatus:string; toggleTemperature:()=>void;
   tab: ContextTab;
   setTab: (tab: ContextTab) => void;
   basemapMode: BroadcastBasemapMode;
@@ -274,6 +279,7 @@ function ContextDock({
       {tab === 'properties' && <>
         {forecast.active ? <ForecastGraphicProperties /> : <>
           {synoptic.active ? <SynopticControls /> : qpf.active ? <QpfControls /> : <WeatherControls />}
+          {temperatureAvailable&&<div className="operator-temperature-controls"><label><input type="checkbox" checked={temperatureEnabled} onChange={toggleTemperature}/> Observed temperatures (°F)</label><small role="status">{temperatureStatus}</small></div>}
           <div className="panel-divider" />
           <div className="panel-heading"><span>BASEMAP</span><small>scene presentation</small></div>
           {(['broadcast', 'satellite'] as BroadcastBasemapMode[]).map(mode => <button
@@ -380,6 +386,15 @@ function OperatorWorkspace({
   const actionHandler=useRef(onAirCommand);actionHandler.current=onAirCommand;
   const forecast = useForecastGraphics();
   const synoptic = useSynoptic();
+  const weather=useCurrentWeather(), qpf=useQpf();
+  const [temperatureOverrides,setTemperatureOverrides]=useState<Record<string,boolean>>({});
+  const sceneKey=broadcast.state.programItemId??broadcast.programScene?.id??'startup';
+  const family=PRODUCTS.find(p=>p.id===synoptic.snapshot.productId)?.family;
+  // Do not put current station readings onto future or historical model frames.
+  const temperatureAvailable=!forecast.active&&!qpf.active&&weather.product!=='observations'&&family!=='futurecast'&&family!=='analysis';
+  const temperatureDefault=radar.enabled||weather.product==='satellite'||!!family;
+  const temperatureEnabled=temperatureAvailable&&(temperatureOverrides[sceneKey]??temperatureDefault);
+  const temperatureStatus=useTemperatureOverlay(synoptic.map,temperatureEnabled);
   useGraphicRadarMap(synoptic.map,forecast.active&&radar.enabled);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [rightTab, setRightTab] = useState<ContextTab>('properties');
@@ -439,6 +454,7 @@ function OperatorWorkspace({
         <small>PREVIEW · {broadcast.previewScene?.title ?? '—'}</small>
       </div>
       <div className="topbar-status">
+        <ProgramTitleButton/>
         <span className={`health health--${health}`}>{healthLabel[health]}</span>
         <span>ZOOM {zoomLabel}</span>
         {popoutMessage && <span>{popoutMessage}</span>}
@@ -463,8 +479,10 @@ function OperatorWorkspace({
           onCameraChange={setCamera}
         />}</QpfMapConnection>}</WeatherMapConnection>
       </div>
-      {forecast.active && <ForecastGraphicEditorStage />}
-      {synoptic.active ? <SynopticOverlay /> : <GraphicsOverlay suppressTitle={forecast.active} />}
+      {forecast.active && <ForecastGraphicEditorStage programTitle />}
+      {synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
+      <ProgramTitleOverlay />
+      {temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing />
       <CanvasHiddenMenu available={hiddenMenuAvailable} onAvailableChange={setHiddenMenuAvailable} onPopout={openPopout} />
     </section>
@@ -472,6 +490,7 @@ function OperatorWorkspace({
     <OperatorTransport onPopout={openPopout} />
     <ContentBrowser tab={contentTab} setTab={setContentTab} />
     <ContextDock
+      temperatureEnabled={temperatureEnabled} temperatureAvailable={temperatureAvailable} temperatureStatus={temperatureStatus} toggleTemperature={()=>setTemperatureOverrides(old=>({...old,[sceneKey]:!temperatureEnabled}))}
       tab={rightTab}
       setTab={setRightTab}
       basemapMode={basemapMode}
@@ -507,9 +526,9 @@ function RbrwxOperatorWorkspaceRoot() {
     onTake={handleBroadcastTake}
   >
     <RadarOverlayProvider><CurrentWeatherHost>
-      <GraphicsHost>
+      <QpfHost><GraphicsHost>
         <ForecastGraphicsHost>
-          <QpfHost><SynopticHost><OnAirProvider>
+          <SynopticHost><ProgramTitleHost><OnAirProvider>
           <OperatorWorkspace
           basemapMode={basemapMode}
           setBasemapMode={setBasemapMode}
@@ -524,9 +543,9 @@ function RbrwxOperatorWorkspaceRoot() {
           hiddenMenuAvailable={hiddenMenuAvailable}
           setHiddenMenuAvailable={setHiddenMenuAvailable}
           />
-          </OnAirProvider></SynopticHost></QpfHost>
+          </OnAirProvider></ProgramTitleHost></SynopticHost>
         </ForecastGraphicsHost>
-      </GraphicsHost>
+      </GraphicsHost></QpfHost>
     </CurrentWeatherHost></RadarOverlayProvider>
   </BroadcastProvider>;
 }
