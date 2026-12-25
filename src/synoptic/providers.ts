@@ -44,27 +44,47 @@ export async function keys(bucket:string,prefix:string,signal:AbortSignal):Promi
 }
 export const BUCKETS={rtma:'https://noaa-rtma-pds.s3.amazonaws.com/',urma:'https://noaa-urma-pds.s3.amazonaws.com/',mrms:'https://noaa-mrms-pds.s3.amazonaws.com/',glm:'https://noaa-goes19.s3.amazonaws.com/'};
 const day=(time:number)=>new Date(time).toISOString().slice(0,10).replaceAll('-','');
+function gridFrameFromKey(type:'rtma'|'urma'|'mrms',bucket:string,key:string):Frame|null{
+ if(type==='mrms'){
+  const m=/_(\d{8})-(\d{6})\.grib2\.gz$/.exec(key);if(!m)return null;
+  return {key:bucket+key,time:Date.UTC(+m[1].slice(0,4),+m[1].slice(4,6)-1,+m[1].slice(6,8),+m[2].slice(0,2),+m[2].slice(2,4),+m[2].slice(4,6))};
+ }
+ const m=/\.(\d{8})\/.*\.t(\d{2})z\.2dvaranl_ndfd\.grb2(?:_wexp)?$/.exec(key);
+ return m?{key:bucket+key,time:Date.UTC(+m[1].slice(0,4),+m[1].slice(4,6)-1,+m[1].slice(6,8),+m[2])}:null;
+}
 export async function gridFrames(p:Product,signal:AbortSignal,forecastModel:'hrrr'|'gfs'='hrrr'):Promise<Frame[]> {
  if(p.family==='futurecast')return forecastModel==='gfs'?discoverGfs(signal):discoverHrrr(signal);
  const type=p.family==='mrms'?'mrms':p.id.startsWith('urma')?'urma':'rtma',bucket=BUCKETS[type];
- const dates=[day(Date.now()),day(Date.now()-86400000)];
+ const dates=[day(Date.now()),day(Date.now()-86400000),...(p.id==='rtma-temp-change'?[day(Date.now()-2*86400000)]:[])];
  const lists=await Promise.all(dates.map(d=>keys(bucket,type==='mrms'?`CONUS/${p.field}/${d}/`:`${type}2p5.${d}/`,signal)));
- return lists.flat().flatMap(key=>{
-  if(type==='mrms'){const m=/_(\d{8})-(\d{6})\.grib2\.gz$/.exec(key);if(!m)return [];const time=Date.UTC(+m[1].slice(0,4),+m[1].slice(4,6)-1,+m[1].slice(6,8),+m[2].slice(0,2),+m[2].slice(2,4),+m[2].slice(4,6));return [{key:bucket+key,time}];}
-  const m=/\.(\d{8})\/.*\.t(\d{2})z\.2dvaranl_ndfd\.grb2(?:_wexp)?$/.exec(key);return m?[{key:bucket+key,time:Date.UTC(+m[1].slice(0,4),+m[1].slice(4,6)-1,+m[1].slice(6,8),+m[2])}]:[];
- }).filter(f=>f.time<=Date.now()+60000&&Date.now()-f.time<p.ageMinutes*60000).sort((a,b)=>a.time-b.time).slice(-12);
+ const all=lists.flat().map(key=>gridFrameFromKey(type,bucket,key)).filter((f):f is Frame=>f!==null);
+ let selected=all.filter(f=>f.time<=Date.now()+60000&&Date.now()-f.time<p.ageMinutes*60000).sort((a,b)=>a.time-b.time);
+ if(p.id==='rtma-temp-change'){
+  const previous=new Map(all.map(f=>[f.time,f.key]));
+  selected=selected.flatMap(f=>{const secondaryKey=previous.get(f.time-86400000);return secondaryKey?[{...f,secondaryKey,secondaryTime:f.time-86400000}]:[];});
+ }
+ if(p.id==='mrms-tracks'){
+  const hail=(await Promise.all(dates.slice(0,2).map(d=>keys(bucket,`CONUS/MESH_Max_60min_00.50/${d}/`,signal)))).flat().map(k=>gridFrameFromKey('mrms',bucket,k)).filter((f):f is Frame=>f!==null);
+  selected=selected.flatMap(f=>{const closest=hail.reduce<Frame|null>((best,v)=>Math.abs(v.time-f.time)<Math.abs((best?.time??Infinity)-f.time)?v:best,null);return closest&&Math.abs(closest.time-f.time)<=5*60000?[{...f,secondaryKey:closest.key,secondaryTime:closest.time}]:[];});
+ }
+ return selected.slice(-12);
 }
 export async function gridBytes(p:Product,frame:Frame,signal:AbortSignal):Promise<ArrayBuffer>{
  if(p.family==='mrms')return(await response(frame.key,signal)).arrayBuffer();
  const idx=await(await response(frame.key+'.idx',signal)).text();const lines=idx.trim().split('\n').map(l=>l.split(':'));
- const index=lines.findIndex(l=>l[3]===p.field&&l[4]===(p.field==='REFC'?'entire atmosphere':p.field==='PRES'?'surface':p.field==='WIND'?'10 m above ground':'2 m above ground'));
- if(index<0)throw Error(`NOAA index lacks ${p.field} at required level`);
- const start=Number(lines[index][1]),end=lines[index+1]?Number(lines[index+1][1])-1:undefined;
- if(!Number.isSafeInteger(start)||start<0)throw Error('Invalid GRIB index offset');
- const r=await fetch(frame.key,{signal:AbortSignal.any([signal,AbortSignal.timeout(30000)]),headers:{Range:`bytes=${start}-${end??''}`}});
- if(end!==undefined&&(!Number.isSafeInteger(end)||end<start||end-start>32*1024*1024))throw Error('Invalid or oversized GRIB range');
- if(r.status!==206)throw Error('Provider did not honor bounded GRIB byte range');
- const bytes=await r.arrayBuffer();if(end!==undefined&&bytes.byteLength!==end-start+1)throw Error('Truncated GRIB byte range');return bytes;
+ const wanted=p.field==='FEELS'?[['TMP','2 m above ground'],['RH','2 m above ground'],['UGRD','10 m above ground'],['VGRD','10 m above ground']]:[[p.field==='TMP24'?'TMP':p.field,p.field==='REFC'||p.field==='TCDC'?'entire atmosphere':p.field==='PRES'?'surface':p.field==='WIND'?'10 m above ground':'2 m above ground']];
+ const parts=await Promise.all(wanted.map(async ([field,level])=>{
+  const index=lines.findIndex(l=>l[3]===field&&l[4]===level);
+  if(index<0)throw Error(`NOAA index lacks ${field} at ${level}`);
+  const start=Number(lines[index][1]),end=lines[index+1]?Number(lines[index+1][1])-1:undefined;
+  if(!Number.isSafeInteger(start)||start<0||end!==undefined&&(!Number.isSafeInteger(end)||end<start||end-start>32*1024*1024))throw Error('Invalid or oversized GRIB range');
+  const r=await fetch(frame.key,{signal:AbortSignal.any([signal,AbortSignal.timeout(30000)]),headers:{Range:`bytes=${start}-${end??''}`}});
+  if(r.status!==206)throw Error('Provider did not honor bounded GRIB byte range');
+  const bytes=await r.arrayBuffer();if(end!==undefined&&bytes.byteLength!==end-start+1)throw Error('Truncated GRIB byte range');return new Uint8Array(bytes);
+ }));
+ if(parts.length===1)return parts[0].buffer as ArrayBuffer;
+ const total=parts.reduce((n,v)=>n+v.byteLength,0);if(total>48*1024*1024)throw Error('Composite GRIB payload oversized');
+ const combined=new Uint8Array(total);let offset=0;for(const v of parts){combined.set(v,offset);offset+=v.byteLength;}return combined.buffer;
 }
 async function limitedMap<T,R>(values:T[],work:(value:T)=>Promise<R>):Promise<R[]> {
  const out:R[]=new Array(values.length);let next=0;

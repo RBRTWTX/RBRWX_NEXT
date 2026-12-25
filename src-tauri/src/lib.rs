@@ -18,6 +18,66 @@ fn runtime_contract() -> &'static str {
     "rbrwx-next/0.1.0/broadcast-map-foundation"
 }
 
+// HMS KML and MRMS ProbSevere are published without browser CORS headers.
+// Only these precisely checked NOAA files may pass through this Windows-native
+// read-only bridge. Never accept arbitrary caller-supplied remote URLs.
+fn permitted_hazard_url(url: &str) -> bool {
+    let digits = |value: &str, length: usize| value.len() == length && value.bytes().all(|b| b.is_ascii_digit());
+    if let Some(name) = url.strip_prefix("https://mrms.ncep.noaa.gov/ProbSevere/PROBSEVERE/") {
+        return name.is_empty() || name.strip_prefix("MRMS_PROBSEVERE_")
+            .and_then(|value| value.strip_suffix(".json"))
+            .and_then(|value| value.split_once('_'))
+            .is_some_and(|(date, clock)| digits(date, 8) && digits(clock, 6));
+    }
+    if let Some(suffix) = url.strip_prefix("https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/") {
+        let segments: Vec<&str> = suffix.split('/').collect();
+        if let [category, "KML", year, month, name] = segments.as_slice() {
+            let kind = match *category { "Smoke_Polygons" => "smoke", "Fire_Points" => "fire", _ => return false };
+            let prefix = format!("hms_{kind}{year}{month}");
+            return digits(year, 4) && digits(month, 2) && name.strip_prefix(&prefix)
+                .and_then(|rest| rest.strip_suffix(".kml"))
+                .is_some_and(|day| digits(day, 2));
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod hazard_url_tests {
+    use super::permitted_hazard_url;
+
+    #[test]
+    fn strict_noaa_hazard_allowlist() {
+        assert!(permitted_hazard_url("https://mrms.ncep.noaa.gov/ProbSevere/PROBSEVERE/"));
+        assert!(permitted_hazard_url("https://mrms.ncep.noaa.gov/ProbSevere/PROBSEVERE/MRMS_PROBSEVERE_20261127_115236.json"));
+        assert!(permitted_hazard_url("https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/2026/11/hms_smoke20261126.kml"));
+        assert!(permitted_hazard_url("https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Fire_Points/KML/2026/11/hms_fire20261126.kml"));
+        for bad in [
+            "https://example.com/private",
+            "https://mrms.ncep.noaa.gov/ProbSevere/PROBSEVERE/../../admin",
+            "https://mrms.ncep.noaa.gov/ProbSevere/PROBSEVERE/MRMS_PROBSEVERE_20261127_115236.json?token=anything",
+            "https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Smoke_Polygons/KML/2026/11/../secrets",
+            "https://satepsanone.nesdis.noaa.gov/pub/FIRE/web/HMS/Fire_Points/KML/2026/11/hms_fire20261126.kml#x",
+        ] { assert!(!permitted_hazard_url(bad), "unsafe URL: {bad}"); }
+    }
+}
+
+#[tauri::command]
+async fn fetch_noaa_hazard(url: String) -> Result<String, String> {
+    if url.len() > 256 || !permitted_hazard_url(&url) {
+        return Err("NOAA hazard request is not on the strict read-only allowlist".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = std::process::Command::new("curl.exe")
+            .args(["--fail", "--silent", "--show-error", "--max-time", "20", "--max-filesize", "18000000", "--max-redirs", "0", "--proto", "=https", "--compressed", &url])
+            .output()
+            .map_err(|error| format!("Windows HTTPS client unavailable: {error}"))?;
+        if !result.status.success() { return Err(format!("Official NOAA hazard feed unavailable (curl exit {:?})", result.status.code())); }
+        if result.stdout.len() > 18_000_000 { return Err("NOAA hazard response exceeded limit".to_string()); }
+        String::from_utf8(result.stdout).map_err(|_| "NOAA hazard response is not UTF-8".to_string())
+    }).await.map_err(|error| format!("NOAA fetch task failed: {error}"))?
+}
+
 #[tauri::command]
 fn report_map_health(health: String, message: String) -> Result<(), String> {
     let Ok(path) = std::env::var("RBRWX_HEALTH_FILE") else {
@@ -235,6 +295,7 @@ pub fn run() {
         .manage(CanvasBridgeState::default())
         .invoke_handler(tauri::generate_handler![
             runtime_contract,
+            fetch_noaa_hazard,
             report_map_health,
             list_graphic_assets,
             read_graphic_asset,

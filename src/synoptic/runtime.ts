@@ -3,6 +3,7 @@ import {checkModelTime} from './futurecast';
 import {selectEroProduct,normalizeEroPayload} from './ero';
 import {selectFireWeatherProduct,normalizeFireWeatherPayload} from './fireWeather';
 import {checkGfsTime,GFS_MAX_RUN_AGE} from './gfs';
+import {probSeverePayload,wildfireSmokePayload} from './hazards';
 import { publishedTimes, imageRequest, services } from '../current-weather/public-imagery';
 import type { Map as WeatherMap } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
@@ -65,14 +66,18 @@ export class SynopticRuntime {
     const frame=this.snapshot.frames[index];if(!frame)throw Error('Frame not in published timeline');if(Date.now()-(frame.runTime??frame.time)>(p.family==='futurecast'&&this.snapshot.settings.forecastModel==='gfs'?GFS_MAX_RUN_AGE:p.ageMinutes*60000))throw Error('Selected frame expired');
     const b=map.getBounds(),west=Math.max(-180,b.getWest()),east=Math.min(180,b.getEast()),south=Math.max(-80,b.getSouth()),north=Math.min(80,b.getNorth());if(west>=east)throw Error('Move map into data coverage');
     const cacheKey=[p.id,frame.key,frame.time,west,south,east,north,map.getCanvas().width,map.getCanvas().height].join(':');const cached=this.gridCache.get(cacheKey);if(cached){payload=cached;}else{
-    const width=640,height=Math.min(720,Math.max(200,Math.round(640*map.getCanvas().height/Math.max(1,map.getCanvas().width)))),bytes=await gridBytes(p,frame,abort.signal);
-    const result=await this.gridWorker.run<{rgba:Uint8ClampedArray;width:number;height:number;time:number;validTime:number;data?:FeatureCollection}>({bytes,product:p,bounds:[west,south,east,north],width,height},abort.signal,[bytes]);
+    const width=640,height=Math.min(720,Math.max(200,Math.round(640*map.getCanvas().height/Math.max(1,map.getCanvas().width))));
+    const [bytes,secondaryBytes]=await Promise.all([gridBytes(p,frame,abort.signal),frame.secondaryKey?gridBytes({...p,field:p.id==='rtma-temp-change'?'TMP':'MESH_Max_60min_00.50'}, {...frame,key:frame.secondaryKey,time:frame.secondaryTime!},abort.signal):Promise.resolve(undefined)]);
+    const transfer=secondaryBytes?[bytes,secondaryBytes]:[bytes];
+    const result=await this.gridWorker.run<{rgba:Uint8ClampedArray;width:number;height:number;time:number;validTime:number;data?:FeatureCollection}>({bytes,secondaryBytes,product:p,bounds:[west,south,east,north],width,height},abort.signal,transfer);
     if(p.family==='futurecast'&&this.snapshot.settings.forecastModel==='gfs')checkGfsTime(frame,result.time,result.validTime);else checkModelTime(p,frame,result.time,result.validTime);
     if(p.family!=='futurecast'&&Math.abs(result.time-frame.time)>60000)throw Error('GRIB reference time does not match advertised frame');
     const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(result.rgba),width,height),0,0);
     const modelLabel=this.snapshot.settings.forecastModel==='gfs'?'GFS':'HRRR';
-     payload={data:result.data,time:p.family==='futurecast'?result.validTime:result.time,timeLabel:p.family==='futurecast'?`${modelLabel} RUN ${new Date(result.time).toISOString().slice(5,16).replace('T',' ')}Z · F${String(frame.forecastHour).padStart(2,'0')} · VALID`:undefined,expires:result.time+(p.family==='futurecast'&&modelLabel==='GFS'?GFS_MAX_RUN_AGE:p.ageMinutes*60000),image:canvas.toDataURL(),coordinates:[[west,north],[east,north],[east,south],[west,south]],legend:legendFor(p),note:p.family==='futurecast'?`${modelLabel} MODEL FORECAST · run ${new Date(result.time).toISOString()} · valid ${new Date(result.validTime).toISOString()}`:p.id.startsWith('urma')?'URMA delayed analysis · not live observations':p.title};
+     payload={data:result.data,time:p.family==='futurecast'?result.validTime:result.time,timeLabel:p.family==='futurecast'?`${modelLabel} RUN ${new Date(result.time).toISOString().slice(5,16).replace('T',' ')}Z · F${String(frame.forecastHour).padStart(2,'0')} · VALID`:p.id==='rtma-temp-change'?'24-HOUR ANALYSIS END':undefined,expires:result.time+(p.family==='futurecast'&&modelLabel==='GFS'?GFS_MAX_RUN_AGE:p.ageMinutes*60000),image:canvas.toDataURL(),coordinates:[[west,north],[east,north],[east,south],[west,south]],legend:legendFor(p),note:p.id==='rtma-temp-change'?`RTMA 2 m temperature change · ${new Date(result.time-86400000).toISOString()} to ${new Date(result.time).toISOString()} · exact 24 h`:p.id==='mrms-tracks'?`MRMS 60-minute low-level rotation and hail swaths · ${new Date(result.time).toISOString()} · not individual storm paths`:p.field==='FEELS'?`${modelLabel} DERIVED FEELS LIKE · 2 m temperature and RH, 10 m wind · NWS heat-index/wind-chill thresholds · valid ${new Date(result.validTime).toISOString()}`:p.family==='futurecast'?`${modelLabel} MODEL FORECAST · run ${new Date(result.time).toISOString()} · valid ${new Date(result.validTime).toISOString()}`:p.id.startsWith('urma')?'URMA delayed analysis · not live observations':p.title};
     this.gridCache.set(cacheKey,payload);if(this.gridCache.size>12)this.gridCache.delete(this.gridCache.keys().next().value!);}
+   }else if(p.kind==='hazards'){
+     payload=p.id==='probsevere'?await probSeverePayload(abort.signal):await wildfireSmokePayload(abort.signal);
    }else if(p.id==='wpc-ero'){
      const day=this.snapshot.settings.outlookDay??1;
      payload=normalizeEroPayload(await vectorPayload(selectEroProduct(p,day),abort.signal),day);

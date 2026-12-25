@@ -7,6 +7,7 @@ import {OnAirMenu,useOnAirCommands,BroadcastToolButtons,HiddenPlayback,usePlayba
 import {OnAirProvider,LiveOnAirDrawing,useOnAirTools} from '../synoptic/OnAirTools';
 import {EwxControls,LiveEwxScroll,useEwxAlerts} from '../current-weather/EwxAlerts';
 import { SynopticHost, SynopticOverlay, SynopticControls, SynopticPlayback, useSynoptic } from '../synoptic/Scene';
+import {setNativeHazardFetch} from '../synoptic/hazards';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { BroadcastMap, type MapHealth } from '../map/BroadcastMap';
@@ -531,6 +532,10 @@ function RbrwxOperatorWorkspaceRoot() {
 }
 
 export function RbrwxBroadcastWorkspace() {
+  useEffect(()=>{
+    if('__TAURI_INTERNALS__' in window)setNativeHazardFetch(url=>invoke<string>('fetch_noaa_hazard',{url}));
+    return()=>setNativeHazardFetch(null);
+  },[]);
   const captureMode = Boolean((window as Window & { __RBRWX_CANVAS__?: boolean }).__RBRWX_CANVAS__);
   return captureMode ? <RbrwxCanvasCaptureWorkspace /> : <RbrwxOperatorWorkspaceRoot />;
 }

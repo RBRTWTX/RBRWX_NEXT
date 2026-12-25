@@ -19,7 +19,7 @@
     "src/broadcast-host/CurrentWeatherHost.tsx": "8eb29f81e0a340979a405b1cc5decfd654748aab2b2b9988cb599e17c61baf34",
     "src/broadcast-host/ForecastGraphicsHost.tsx": "96e44112bef1a071b2ef4238cbd4200d51d42836098e355d0b3ae873c5b6dbeb",
     "src/broadcast-host/QpfHost.tsx": "78ccebf982fb513156c548ee6153d88206f5b24273253b095bcab19868afc6a3",
-    "src/broadcast-host/RbrwxBroadcastWorkspace.tsx": "1836337772a037e9a35ad574b964e2d0e8be9dc67a9ba1a077e9cfac39f8f8fe",
+    "src/broadcast-host/RbrwxBroadcastWorkspace.tsx": "e903a1efb55b86cdc65628ead38151caa45a9b694785745c9b4b29e7335fe882",
     "src/broadcast-host/broadcastHost.css": "d9a6f4e00cf6f0b28119aa856a4ae43bcd0b95c730fe52a6b746bb3bd6e4da94",
     "src/broadcast-host/sceneCatalog.ts": "2204c912b45fb9a0eb901c0c0502eb03a670cccf8f16d259b3bf008111fc26b8",
     "src/broadcast/BroadcastProvider.tsx": "6025ef6e942287a4de1d4fc2906144fc8136def65428179cfe09f8a7b4eb5825",
