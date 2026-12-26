@@ -78,7 +78,7 @@ const assetCache = new Map<string, string>();
 const assetInFlight=new Map<string,Promise<string>>();
 let cacheBytes=0,assetGeneration=0;
 function clearAssetCache(){assetCache.clear();assetInFlight.clear();cacheBytes=0;assetGeneration++;}
-function loadAsset(path:string){
+export function loadAsset(path:string){
  const cached=assetCache.get(path);if(cached){assetCache.delete(path);assetCache.set(path,cached);return Promise.resolve(cached);}
  const pending=assetInFlight.get(path);if(pending)return pending;
  const generation=assetGeneration;
@@ -289,7 +289,7 @@ export function ForecastGraphicsProvider({
   const refreshAssets = useCallback(() => {
     setAssetStatus('Loading local asset library…');clearAssetCache();
     void invoke<GraphicAssetEntry[]>('list_graphic_assets').then(list => {
-      setAssets(Array.isArray(list) ? list.filter(item => item && (item.kind === 'png' || item.kind === 'svg')) : []);
+      setAssets(Array.isArray(list) ? list.filter(item => item && (['png','svg','webp','jpg','jpeg'].includes(item.kind))) : []);
       setAssetStatus(Array.isArray(list)?list.length+' local assets':'Asset library response invalid');
     }).catch(error => {setAssets([]);setAssetStatus('Asset library unavailable: '+String(error));});
   }, []);
@@ -488,10 +488,10 @@ function StaticObject({ item }: { item: ForecastGraphicRenderObject }) {
 const BUILTIN_ICONS = ['☀', '☾', '☁', '☂', '⚡', '❄', '≋', '★', '▲', '●'];
 
 function AssetLibrary(){
- const g=useForecastGraphics(),[search,setSearch]=useState(''),[tab,setTab]=useState<'png'|'svg'>('png');
+ const g=useForecastGraphics(),[search,setSearch]=useState(''),[tab,setTab]=useState<'all'|'png'|'svg'>('all');
  useEffect(()=>{g.refreshAssets();},[g.refreshAssets]);
- const assets=g.assets.filter(a=>a.kind===tab&&a.name.toLowerCase().includes(search.toLowerCase()));
- return <><div className="studio-actions"><button aria-pressed={tab==='png'} onClick={()=>setTab('png')}>PNG</button><button aria-pressed={tab==='svg'} onClick={()=>setTab('svg')}>SVG</button><input aria-label="Search assets" placeholder="Search assets…" value={search} onChange={e=>setSearch(e.target.value)}/><button onClick={g.refreshAssets}>Refresh assets</button></div><div className="studio-assets">{assets.map(a=><button key={a.path} onClick={()=>{g.addAsset(a);g.openEditor('objects');}} title={a.name}><span><AssetImage relativePath={a.path}/></span>{a.name}</button>)}{!assets.length&&<p>No matching {tab.toUpperCase()} assets in asset-library/{tab}.</p>}</div></>;
+ const assets=g.assets.filter(a=>(tab==='all'||a.kind===tab)&&a.name.toLowerCase().includes(search.toLowerCase()));
+ return <><div className="studio-actions"><button aria-pressed={tab==='all'} onClick={()=>setTab('all')}>All images</button><button aria-pressed={tab==='png'} onClick={()=>setTab('png')}>PNG</button><button aria-pressed={tab==='svg'} onClick={()=>setTab('svg')}>SVG</button><input aria-label="Search assets" placeholder="Search assets…" value={search} onChange={e=>setSearch(e.target.value)}/><button onClick={g.refreshAssets}>Refresh assets</button></div><div className="studio-assets">{assets.map(a=><button key={a.path} onClick={()=>{g.addAsset(a);g.openEditor('objects');}} title={a.name}><span><AssetImage relativePath={a.path}/></span>{a.name}</button>)}{!assets.length&&<p>No matching {tab.toUpperCase()} assets in asset-library/{tab}.</p>}</div></>;
 }
 function StudioPreview({snapshot,frame}:{snapshot:ForecastGraphicsSnapshot;frame:GraphicFrame}){
  const ref=useRef<HTMLDivElement>(null),[size,setSize]=useState({width:1,height:1});

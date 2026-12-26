@@ -11,3 +11,8 @@ test('alert graphics require fresh exact-event genuine office alert, scoped scen
  const items=ewxAlerts({features:[raw('Tornado Warning'),raw('Flood Warning',{severity:'Moderate'}),raw('Test Warning',{status:'Test'}),raw('Other Warning',{senderName:'NWS Other Office'}),raw('Expired',{expires:new Date(now-1).toISOString()})]},now);
  assert.equal(items.length,2);assert.equal(activeAlertTemplate([x,t],items,'map',now,now).template.id,'id');assert.equal(activeAlertTemplate([t],items,'other',now,now),null);assert.equal(activeAlertTemplate([t],items,'map',now-300001,now),null);assert.equal(activeAlertTemplate([{...t,design:'image'}],items,'map',now,now),null);assert.equal(activeAlertTemplate([t],items,'map',now,now+60001),null);
 });
+test('data-bound composition resolves current values without mutating reusable definitions',()=>{
+ const {resolveAssetTemplate}=load('src/broadcast-graphics/assetAssignments.ts');
+ const template={...newTemplate('layered'),layers:[{id:'1',kind:'text',text:'literal',binding:'scene'},{id:'2',kind:'text',text:'fallback',binding:'observed-temperature'},{id:'3',kind:'text',text:'operator',binding:'manual'}]};
+ const rendered=resolveAssetTemplate(template,{scene:'Futurecast'});assert.deepEqual(rendered.layers.map(l=>l.text),['Futurecast','—','operator']);assert.equal(template.layers[0].text,'literal');
+});

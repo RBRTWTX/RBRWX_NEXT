@@ -41,7 +41,7 @@ export interface ForecastGraphicObject {
   text?: string;
   textOverride?: string;
   assetPath?: string;
-  assetKind?: 'png' | 'svg';
+  assetKind?: GraphicAssetEntry['kind'];
 }
 
 export interface ForecastGraphicRenderObject extends ForecastGraphicObject {
@@ -103,7 +103,9 @@ export interface ForecastGraphicsData {
 export interface GraphicAssetEntry {
   path: string;
   name: string;
-  kind: 'png' | 'svg';
+  kind: 'png' | 'svg' | 'webp' | 'jpg' | 'jpeg';
+  category?: string;
+  source?: 'project' | 'managed';
 }
 
 const CONTENT_TO_TEMPLATE: Record<string, ForecastGraphicTemplate> = {

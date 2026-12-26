@@ -8,7 +8,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const ts=require('../broadcast/vendor/typescript/typescript.cjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rbrwx-cp3-fire-'));
-for(const name of ['providers','futurecast','gfs','fireWeather']){
+for(const name of ['providers','forecastComposition','futurecast','gfs','fireWeather']){
  const source=new URL(`../../src/synoptic/${name}.ts`,import.meta.url);
  const compiled=ts.transpileModule(fs.readFileSync(source,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  fs.writeFileSync(path.join(dir,`${name}.js`),compiled);

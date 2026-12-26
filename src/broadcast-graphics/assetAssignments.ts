@@ -4,7 +4,14 @@ export const ASSET_SCOPE='broadcast-assets';
 export const CONDITIONS=['Clear','Partly cloudy','Cloudy','Rain','Thunderstorms','Snow','Freezing rain / ice','Sleet / mix','Fog / haze','Wind','Other'] as const;
 export type WeatherCondition=typeof CONDITIONS[number];
 export type AssetBox={x:number;y:number;w:number;h:number};
-export type AssetTemplate={id:string;name:string;design:'image'|'lower-third'|'card'|'banner';path:string;headline:string;body:string;color:string;background:string;box:AssetBox;trigger:'manual'|'scene'|'alert';scene:string;event:string};
+export const ASSET_BINDINGS=['manual','scene','valid','model','location','observed-temperature','observed-condition','alert-event','alert-area','alert-expires'] as const;
+export type AssetBinding=typeof ASSET_BINDINGS[number];
+export type AssetLayer={id:string;kind:'text'|'image';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding};
+export type AssetBindingValues=Partial<Record<AssetBinding,string>>;
+export function resolveAssetTemplate(template:AssetTemplate,values:AssetBindingValues):AssetTemplate{
+ return {...template,layers:template.layers?.map(layer=>({...layer,text:layer.binding==='manual'?layer.text:values[layer.binding]??'—'}))};
+}
+export type AssetTemplate={id:string;name:string;design:'image'|'lower-third'|'card'|'banner'|'composition';path:string;headline:string;body:string;color:string;background:string;box:AssetBox;trigger:'manual'|'scene'|'alert';scene:string;event:string;layers?:AssetLayer[]};
 export type AssetSettings={templates:AssetTemplate[];icons:Partial<Record<WeatherCondition,string>>};
 export const defaultAssets=():AssetSettings=>({templates:[],icons:{}});
 export const newTemplate=(id:string):AssetTemplate=>({id,name:'New overlay',design:'card',path:'',headline:'WEATHER UPDATE',body:'',color:'#6bc6e3',background:'#132c42',box:{x:60,y:65,w:36,h:26},trigger:'manual',scene:'',event:''});
@@ -28,6 +35,6 @@ export function templateMatchesScene(t:AssetTemplate,scene:string){return !t.sce
 export function activeAlertTemplate(templates:AssetTemplate[],items:EwxAlert[],scene:string,checked:number,now:number){
  if(!Number.isFinite(checked)||checked<=0||now-checked>=300000||checked>now+60000)return null;
  const severity:Record<string,number>={Extreme:4,Severe:3,Moderate:2,Minor:1};
- const candidates=items.filter(a=>a.expires>now&&a.sent<=now+60000).flatMap(alert=>templates.filter(t=>t.trigger==='alert'&&!!t.event.trim()&&t.event.trim().toLowerCase()===alert.event.toLowerCase()&&templateMatchesScene(t,scene)&&t.design!=='image').map(template=>({alert,template})));
+ const candidates=items.filter(a=>a.expires>now&&a.sent<=now+60000).flatMap(alert=>templates.filter(t=>t.trigger==='alert'&&!!t.event.trim()&&t.event.trim().toLowerCase()===alert.event.toLowerCase()&&templateMatchesScene(t,scene)&&t.design!=='image'&&t.design!=='composition').map(template=>({alert,template})));
  return candidates.sort((a,b)=>(severity[b.alert.severity]??0)-(severity[a.alert.severity]??0)||b.alert.sent-a.alert.sent||a.template.id.localeCompare(b.template.id))[0]??null;
 }

@@ -99,6 +99,8 @@ struct GraphicAssetEntry {
     path: String,
     name: String,
     kind: String,
+    category: String,
+    source: String,
 }
 
 fn find_project_root() -> Result<PathBuf, String> {
@@ -125,20 +127,28 @@ fn find_project_root() -> Result<PathBuf, String> {
     Err("RBRWX project asset-library folder was not found. Run from the project tree or set RBRWX_PROJECT_ROOT.".to_string())
 }
 
-fn checked_asset_path(relative_path: &str) -> Result<(PathBuf, String), String> {
+fn checked_asset_path(app: &tauri::AppHandle, relative_path: &str) -> Result<(PathBuf, String), String> {
     let relative = Path::new(relative_path);
     if relative.is_absolute() { return Err("asset path must be relative".to_string()); }
     let parts: Vec<String> = relative.components().map(|part| match part {
         Component::Normal(value) => Ok(value.to_string_lossy().to_string()),
         _ => Err("asset path contains an unsafe component".to_string()),
     }).collect::<Result<Vec<_>, _>>()?;
+    if let [prefix, category, name] = parts.as_slice() {
+        if prefix != "managed" || !ASSET_CATEGORIES.contains(&category.as_str()) || !safe_asset_name(name) {
+            return Err("Invalid managed asset path".into());
+        }
+        let kind = asset_extension(name).ok_or("Unsupported asset format")?;
+        let root = managed_asset_root(app)?;
+        return Ok((contained_asset(&root, &root.join(category).join(name))?, kind));
+    }
     if parts.len() != 2 { return Err("asset path must be png/<file> or svg/<file>".to_string()); }
     let kind = parts[0].to_ascii_lowercase();
     if kind != "png" && kind != "svg" { return Err("asset path must use png or svg library".to_string()); }
     let extension = Path::new(&parts[1]).extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
     if extension != kind { return Err("asset extension does not match library folder".to_string()); }
     let root = find_project_root()?.join("asset-library");
-    Ok((root.join(&parts[0]).join(&parts[1]), kind))
+    Ok((contained_asset(&root, &root.join(&parts[0]).join(&parts[1]))?, kind))
 }
 
 fn base64_encode(bytes: &[u8]) -> String {
@@ -163,49 +173,118 @@ fn svg_is_safe(bytes: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(bytes) else { return false; };
     let lower = text.to_ascii_lowercase();
     let blocked = [
-        "<script", "<foreignobject", "javascript:", "onload=", "onerror=", "onclick=", "onmouseover=",
+        "<!doctype", "<!entity", "<script", "<foreignobject", "<iframe", "<object", "<embed", "javascript:", "onload=", "onerror=", "onclick=", "onmouseover=",
         "href=\"http", "href='http", "xlink:href=\"http", "xlink:href='http", "url(http", "url('http", "url(\"http",
     ];
     lower.contains("<svg") && !blocked.iter().any(|token| lower.contains(token))
 }
 
-#[tauri::command]
-fn list_graphic_assets() -> Result<Vec<GraphicAssetEntry>, String> {
-    let root = find_project_root()?.join("asset-library");
-    let mut out = Vec::new();
-    for kind in ["png", "svg"] {
-        let folder = root.join(kind);
-        if !folder.is_dir() { continue; }
-        let entries = std::fs::read_dir(&folder).map_err(|error| format!("unable to read {} asset library: {error}", kind))?;
-        for entry in entries {
-            let entry = entry.map_err(|error| format!("unable to read asset entry: {error}"))?;
-            let path = entry.path();
-            if !path.is_file() { continue; }
-            let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
-            if extension != kind { continue; }
-            let name = entry.file_name().to_string_lossy().to_string();
-            out.push(GraphicAssetEntry { path: format!("{kind}/{name}"), name, kind: kind.to_string() });
+const ASSET_CATEGORIES: &[&str] = &["general","pressure","weather","alerts","logos","backgrounds","graphics"];
+const ASSET_LIMIT: usize = 15 * 1024 * 1024;
+fn managed_asset_root(app: &tauri::AppHandle) -> Result<PathBuf,String> {
+    let root=app.path().app_data_dir().map_err(|e|e.to_string())?.join("assets-v1");
+    std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;
+    if std::fs::symlink_metadata(&root).map_err(|e|e.to_string())?.file_type().is_symlink() {return Err("Asset root cannot be a link".into());}
+    root.canonicalize().map_err(|e|e.to_string())
+}
+fn contained_asset(root:&Path,path:&Path)->Result<PathBuf,String>{
+    let canonical_root=root.canonicalize().map_err(|e|e.to_string())?;
+    let canonical=path.canonicalize().map_err(|e|e.to_string())?;
+    if !canonical.starts_with(&canonical_root) || std::fs::symlink_metadata(path).map_err(|e|e.to_string())?.file_type().is_symlink() {return Err("Asset must remain inside its library".into());}
+    Ok(canonical)
+}
+fn safe_asset_name(name:&str)->bool{
+    !name.is_empty() && name.len()<=180 && !name.starts_with('.') && !name.ends_with('.') && !name.ends_with(' ') &&
+    !name.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c)) &&
+    !["CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"].contains(&name.split('.').next().unwrap_or("").trim().to_ascii_uppercase().as_str())
+}
+fn asset_extension(name:&str)->Option<String>{
+    let ext=Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
+    if ["png","svg","webp","jpg","jpeg"].contains(&ext.as_str()){Some(ext)}else{None}
+}
+fn checked_mime(kind:&str,bytes:&[u8])->Result<&'static str,String>{
+    match kind {
+        "png" if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) => Ok("image/png"),
+        "svg" if svg_is_safe(bytes) => Ok("image/svg+xml"),
+        "webp" if bytes.starts_with(b"RIFF") && bytes.get(8..12)==Some(b"WEBP") => Ok("image/webp"),
+        "jpg"|"jpeg" if bytes.starts_with(&[255,216,255]) => Ok("image/jpeg"),
+        _ => Err("Unsupported or invalid image content".into())
+    }
+}
+fn scan_assets(root:&Path,folder:&Path,prefix:&str,category:&str,source:&str,out:&mut Vec<GraphicAssetEntry>)->Result<(),String>{
+    if !folder.is_dir(){return Ok(());}
+    let folder=contained_asset(root,folder)?;
+    for item in std::fs::read_dir(folder).map_err(|e|e.to_string())? {
+        let entry=item.map_err(|e|e.to_string())?;
+        if !entry.file_type().map_err(|e|e.to_string())?.is_file(){continue;}
+        let name=entry.file_name().to_string_lossy().to_string();
+        if !safe_asset_name(&name){continue;}
+        if let Some(kind)=asset_extension(&name){
+            if source=="project" && kind!=category {continue;}
+            out.push(GraphicAssetEntry{path:format!("{prefix}/{name}"),name,kind,category:category.into(),source:source.into()});
         }
     }
-    out.sort_by(|a, b| a.path.to_ascii_lowercase().cmp(&b.path.to_ascii_lowercase()));
+    Ok(())
+}
+#[tauri::command]
+fn list_graphic_assets(app:tauri::AppHandle) -> Result<Vec<GraphicAssetEntry>, String> {
+    let mut out=Vec::new();
+    if let Ok(project)=find_project_root(){let root=project.join("asset-library");for kind in ["png","svg"]{scan_assets(&root,&root.join(kind),kind,kind,"project",&mut out)?;}}
+    let root=managed_asset_root(&app)?;
+    for category in ASSET_CATEGORIES {scan_assets(&root,&root.join(category),&format!("managed/{category}"),category,"managed",&mut out)?;}
+    out.sort_by(|a,b|a.path.to_ascii_lowercase().cmp(&b.path.to_ascii_lowercase()));
     Ok(out)
 }
-
 #[tauri::command]
-fn read_graphic_asset(relative_path: String) -> Result<String, String> {
-    let (path, kind) = checked_asset_path(&relative_path)?;
-    let metadata = std::fs::metadata(&path).map_err(|error| format!("unable to read asset metadata: {error}"))?;
-    if !metadata.is_file() { return Err("asset is not a file".to_string()); }
-    if metadata.len() > 15 * 1024 * 1024 { return Err("asset exceeds 15 MB limit".to_string()); }
-    let bytes = std::fs::read(&path).map_err(|error| format!("unable to read asset: {error}"))?;
-    if kind == "png" {
-        if !bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) { return Err("PNG asset has an invalid signature".to_string()); }
-        return Ok(format!("data:image/png;base64,{}", base64_encode(&bytes)));
+fn read_graphic_asset(app:tauri::AppHandle,relative_path: String) -> Result<String, String> {
+    let (path,kind)=checked_asset_path(&app,&relative_path)?;
+    let metadata=std::fs::metadata(&path).map_err(|e|e.to_string())?;
+    if !metadata.is_file() || metadata.len()>ASSET_LIMIT as u64{return Err("Invalid or oversized asset".into());}
+    let bytes=std::fs::read(path).map_err(|e|e.to_string())?;
+    Ok(format!("data:{};base64,{}",checked_mime(&kind,&bytes)?,base64_encode(&bytes)))
+}
+#[tauri::command]
+fn import_graphic_asset(app:tauri::AppHandle,name:String,category:String,encoded:String)->Result<GraphicAssetEntry,String>{
+    use base64::Engine;
+    use std::io::Write;
+    if !ASSET_CATEGORIES.contains(&category.as_str()) || !safe_asset_name(&name) {return Err("Invalid asset name or category".into());}
+    let kind=asset_extension(&name).ok_or("Unsupported asset format")?;
+    if encoded.len()>ASSET_LIMIT*4/3+4{return Err("Asset exceeds 15 MB limit".into());}
+    let bytes=base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|_|"Invalid image data")?;
+    if bytes.len()>ASSET_LIMIT{return Err("Asset exceeds 15 MB limit".into());}
+    checked_mime(&kind,&bytes)?;
+    let root=managed_asset_root(&app)?;
+    let folder=root.join(&category);std::fs::create_dir_all(&folder).map_err(|e|e.to_string())?;
+    let folder=contained_asset(&root,&folder)?;
+    let stem=Path::new(&name).file_stem().and_then(|s|s.to_str()).ok_or("Invalid name")?;
+    for n in 1..10000{
+        let filename=if n==1{name.clone()}else{format!("{stem}-{n}.{kind}")};
+        if !safe_asset_name(&filename){return Err("Asset name too long".into());}
+        let path=folder.join(&filename);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path){
+            Ok(mut file)=>{if let Err(e)=file.write_all(&bytes){drop(file);let _=std::fs::remove_file(&path);return Err(e.to_string());}
+                return Ok(GraphicAssetEntry{path:format!("managed/{category}/{filename}"),name:filename,kind,category,source:"managed".into()});},
+            Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>continue,
+            Err(e)=>return Err(e.to_string())
+        }
     }
-    if !svg_is_safe(&bytes) { return Err("SVG asset contains unsupported active or external content".to_string()); }
-    Ok(format!("data:image/svg+xml;base64,{}", base64_encode(&bytes)))
+    Err("Too many assets with this name".into())
 }
 
+#[cfg(test)]
+mod managed_asset_tests {
+    use super::{safe_asset_name,asset_extension,checked_mime};
+    #[test]
+    fn names_and_signatures_are_checked() {
+        for bad in ["../image.png","C:\\image.png","CON.png","LPT1.webp",".hidden.png","a/b.png","bad?.svg"] {assert!(!safe_asset_name(bad));}
+        assert!(safe_asset_name("High pressure 2.webp"));
+        assert_eq!(asset_extension("file.WEBP").as_deref(),Some("webp"));
+        assert!(asset_extension("file.exe").is_none());
+        assert!(checked_mime("webp",b"RIFF0000WEBP").is_ok());
+        assert!(checked_mime("png",b"not an image").is_err());
+        assert!(checked_mime("svg",b"<svg><script>alert(1)</script></svg>").is_err());
+    }
+}
 #[tauri::command]
 fn set_canvas_state(
     bridge: State<'_, CanvasBridgeState>,
@@ -327,6 +406,7 @@ pub fn run() {
             report_map_health,
             list_graphic_assets,
             read_graphic_asset,
+            import_graphic_asset,
             set_canvas_state,
             get_canvas_state,
             request_operator_action,

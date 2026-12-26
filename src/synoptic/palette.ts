@@ -1,3 +1,4 @@
+import {forecastLegend} from './forecastComposition';
 import type {Product} from './model';
 export const PRECIP_TYPES=[
  {value:1,label:'Warm stratiform rain',color:'#43bf68'},
@@ -31,6 +32,7 @@ export function colorFor(p:Product,value:number):number[]|null{
 }
 function rgb(c:string){return [1,3,5].map(i=>parseInt(c.slice(i,i+2),16));}
 export function legendFor(p:Product){
+ const composed=forecastLegend(p.field,p.includeBoundaries);if(composed)return composed;
  if(p.id==='mrms-type')return PRECIP_TYPES.map(({label,color})=>({label,color}));
  if(p.id==='mrms-tracks')return [{label:'Rotation 60m (0–2 km) · purple',color:'#ac42e3'},{label:'Hail 60m (MESH) · yellow / red',color:'#ffbc36'},{label:'Both · blended',color:'#d769c8'}];
  return stops(p).map(({value,color})=>({color,label:`${value.toFixed(p.units==='s⁻¹'?3:p.units==='in'||p.units==='in/hr'?1:0)} ${p.units}`}));

@@ -105,6 +105,8 @@ for (const relative of synopticFiles) {
   if (hasDynamicNonliteral) fail(`${relative} uses a non-literal dynamic import/require.`);
   for (const spec of specs) {
     if (!spec.startsWith('.')) {
+      // The pressure artwork resolver reads managed assets through the existing read-only native command.
+      if (relative==='src/synoptic/pressureAssets.ts' && spec==='@tauri-apps/api/core') continue;
       if (!['react','maplibre-gl','geojson','@azohra/meteo.grib','@azohra/meteo.j2k','fast-png','h5wasm'].includes(spec) && !spec.startsWith('react/')) fail(`${relative} imports unexpected module ${spec}.`);
       continue;
     }

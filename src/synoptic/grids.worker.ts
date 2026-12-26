@@ -2,6 +2,7 @@ import { splitMessages, parseFields, parseProduct, parseGrid, nearestGridpoint }
 import {analyzedObjects} from './contours';
 import {colorFor} from './palette';
 import {decodeGrid} from './decode';
+import {precipColor,cloudColor,forecastBoundaries} from './forecastComposition';
 import {feelsLikeF} from './thermodynamics';
 import type { Product } from './model';
 
@@ -40,14 +41,28 @@ function sampler(field:GribField){
  };
 }
 const specs:Record<string,[number,number]>={TMP:[0,0],DPT:[0,6],WIND:[2,1],PRES:[3,0],REFC:[16,196],TCDC:[6,1]};
-self.onmessage=async(event:MessageEvent<{bytes:ArrayBuffer;secondaryBytes?:ArrayBuffer;product:Product;bounds:number[];width:number;height:number}>)=>{
+self.onmessage=async(event:MessageEvent<{bytes:ArrayBuffer;secondaryBytes?:ArrayBuffer;product:Product;bounds:number[];width:number;height:number;profile?:{lat:number;lon:number;levels:number[];run:number;valid:number}}>)=>{
  try{
+  if(event.data.profile){
+   const {lat,lon,levels,run,valid}=event.data.profile,fields=await messages(event.data.bytes),surface=fieldFor(await messages(event.data.secondaryBytes??new ArrayBuffer(0)),3,0);
+   if([...fields,surface].some(f=>reference(f)!==run||validAt(f)!==valid))throw Error('Profile source fields do not share the selected model run and valid time');
+   const pressure=sampler(surface)(lat,lon)/100;if(!Number.isFinite(pressure)||pressure<300||pressure>1120)throw Error('Surface pressure unavailable at this point');
+   const atLevel=(cat:number,num:number,level:number)=>fields.find(f=>{const d=parseProduct(f.section4),s=new DataView(f.section4.buffer,f.section4.byteOffset,f.section4.byteLength);return f.discipline===0&&d.parameterCategory===cat&&d.parameterNumber===num&&s.getUint8(22)===100&&s.getUint32(24)*10**(-s.getInt8(23))===level*100;});
+   const rows=levels.map(level=>{if(level>pressure)return {level,belowGround:true,temperature:null,humidity:null};const t=atLevel(0,0,level),h=atLevel(1,1,level);if(!t||!h)throw Error('Missing required atmospheric level '+level+' hPa');const temperature=(sampler(t)(lat,lon)-273.15)*1.8+32,humidity=sampler(h)(lat,lon);return {level,belowGround:false,temperature:Number.isFinite(temperature)?temperature:null,humidity:Number.isFinite(humidity)&&humidity>=0&&humidity<=100?humidity:null};});
+   self.postMessage({rows,pressure,run,valid});return;
+  }
   const {product:p,bounds:[west,south,east,north],width,height}=event.data,fields=await messages(event.data.bytes);
-  const main=p.field==='FEELS'||p.field==='TMP24'?fieldFor(fields,0,0):specs[p.field??'']?fieldFor(fields,...specs[p.field!]):fields[0];
+  const main=p.field==='FEELS'||p.field==='TMP24'||p.field==='BOUNDARIES'||p.field==='COMPOSITE'?fieldFor(fields,0,0):p.field==='PTYPE'?fieldFor(fields,16,196):specs[p.field??'']?fieldFor(fields,...specs[p.field!]):fields[0];
   if(!main)throw Error('Requested quantity absent from GRIB');
   const time=reference(main),validTime=validAt(main);
   if(p.family==='futurecast'&&!Number.isFinite(validTime))throw Error('Unsupported forecast time unit');
   const first=sampler(main);
+  const composite=p.field==='PTYPE'||p.field==='COMPOSITE';
+  const flag=(number:number)=>fields.find(f=>{const q=parseProduct(f.section4);return f.discipline===0&&q.parameterCategory===1&&(q.parameterNumber===number||q.parameterNumber===number-159);});
+  const precipFields=composite?[fieldFor(fields,16,196),...([192,193,194,195].map(n=>{const found=flag(n);if(!found)throw Error('Missing modeled precipitation flag '+n);return found;})),...(p.field==='COMPOSITE'?[fieldFor(fields,6,1)]:[])]:[];
+  const boundaryFields=(p.field==='BOUNDARIES'||p.includeBoundaries)?[fieldFor(fields,2,2),fieldFor(fields,2,3),fieldFor(fields,0,0)]:[];
+  if([...precipFields,...boundaryFields].some(f=>reference(f)!==time||validAt(f)!==validTime))throw Error('Combined forecast fields have different run/valid times');
+  const precipitation=precipFields.map(sampler),boundary=boundaryFields.map(sampler);
   const secondary=p.id==='mrms-tracks'||p.id==='rtma-temp-change'?await messages(event.data.secondaryBytes??new ArrayBuffer(0)):[];
   const other=p.id==='mrms-tracks'?secondary[0]:p.id==='rtma-temp-change'?fieldFor(secondary,0,0):undefined;
   if((p.id==='rtma-temp-change'||p.id==='mrms-tracks')&&!other)throw Error('Paired weather field unavailable');
@@ -63,6 +78,15 @@ self.onmessage=async(event:MessageEvent<{bytes:ArrayBuffer;secondaryBytes?:Array
    const lat=(2*Math.atan(Math.exp(yn+(ys-yn)*(y+.5)/height))-Math.PI/2)*180/Math.PI,lng=west+(east-west)*(x+.5)/width;
    let value=first(lat,lng);if(!Number.isFinite(value))continue;
    let color:number[]|null=null;
+   if(composite){
+    if(p.field==='COMPOSITE')values[y*width+x]=(value-273.15)*1.8+32;
+    const echo=precipitation[0](lat,lng),flags=precipitation.slice(1,5).map(fn=>fn(lat,lng));
+    color=precipColor(echo,flags);
+    if(!color&&p.field==='COMPOSITE')color=cloudColor(precipitation[5](lat,lng));
+    if(color){const off=(y*width+x)*4;for(let c=0;c<3;c++)rgba[off+c]=color[c];rgba[off+3]=color[3]??255;}
+    continue;
+   }
+   if(p.field==='BOUNDARIES')continue;
    if(p.field==='FEELS'){
     const [humidity,u,v]=extra.map(fn=>fn(lat,lng));
     if(![humidity,u,v].every(Number.isFinite))continue;
@@ -90,9 +114,10 @@ self.onmessage=async(event:MessageEvent<{bytes:ArrayBuffer;secondaryBytes?:Array
   }
   const [lo,hi]=p.range??[0,100],levels=Array.from({length:Math.floor((hi-lo)/10)+1},(_,i)=>lo+i*10);
   const isTemperature=p.units==='°F'||p.units==='°F Δ';
-  const numeric=p.family==='analysis'||(p.family==='futurecast'&&isTemperature);
+  const numeric=p.family==='analysis'||(p.family==='futurecast'&&isTemperature)||p.field==='COMPOSITE';
   // Use the same decoded grid (not live observations for future valid times).
-  const data=numeric?analyzedObjects(values,width,height,[west,south,east,north],p.family==='analysis'?levels:[],isTemperature?'°':''):undefined;
+  let data=p.field==='BOUNDARIES'?forecastBoundaries(first,boundary[0],boundary[1],[west,south,east,north]):numeric?analyzedObjects(values,width,height,[west,south,east,north],p.family==='analysis'?levels:[],(isTemperature||p.field==='COMPOSITE')?'°':''):undefined;
+  if(p.includeBoundaries&&composite){const derived=forecastBoundaries(boundary[2],boundary[0],boundary[1],[west,south,east,north]);data={type:'FeatureCollection',features:[...(data?.features??[]),...derived.features]};}
   self.postMessage({time,validTime,rgba,width,height,data}, {transfer:[rgba.buffer]});
  }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };

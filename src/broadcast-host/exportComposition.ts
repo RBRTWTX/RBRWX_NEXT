@@ -13,7 +13,7 @@ export interface ExportBox{x:number;y:number;w:number;h:number}
 export interface ExportLayer extends ExportBox{
  id:string;name:string;kind:'title'|'legend'|'text'|'bar'|'icon'|'image'|'markup'|'asset';font:number;color?:string;background?:string;
  text?:string;time?:string;subtitle?:string;appearance?:BarAppearance;legend?:LegendContent;legendAppearance?:LegendAppearance;src?:string;html?:string;
- autoLegend?:boolean;assetTemplate?:AssetTemplate;assetAlert?:EwxAlert;assetImage?:string;
+ autoLegend?:boolean;assetTemplate?:AssetTemplate;assetAlert?:EwxAlert;assetImage?:string;assetLayerImages?:Record<string,string>;
 }
 export interface CapturedExport {markup:string;layers:ExportLayer[];attribution:string;temperatureCredit:string;hasMap:boolean;mapDocument?:ExportMapDocument}
 const finite=(v:number,fallback:number)=>Number.isFinite(v)?v:fallback;
@@ -88,7 +88,7 @@ export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,
  const assetOriginals=[...stage.querySelectorAll<HTMLElement>('[data-asset-overlay]')],assetCopies=[...clone.querySelectorAll<HTMLElement>('[data-asset-overlay]')];
  for(const [i,node] of assetOriginals.entries()){
   const copy=assetCopies[i];if(!copy)continue;const r=node.getBoundingClientRect();
-  if(r.width&&r.height){const box=clampExportBox({x:(r.left-bounds.left)/bounds.width*100,y:(r.top-bounds.top)/bounds.height*100,w:r.width/bounds.width*100,h:r.height/bounds.height*100});Object.assign(copy.style,{position:'relative',inset:'auto',left:'0',top:'0',width:'100%',height:'100%'});passiveMarkup(copy);if(asset&&asset.template.id===node.dataset.assetOverlay){layers.push({...box,id:'asset-'+asset.template.id,name:asset.template.name,kind:'asset',assetTemplate:structuredClone(asset.template),assetAlert:asset.alert?structuredClone(asset.alert):undefined,assetImage:node.querySelector('img')?.src??'',font:1});}else layers.push({...box,id:'asset-'+node.dataset.assetOverlay,name:node.dataset.assetName??'Asset graphic',kind:'markup',html:copy.outerHTML,font:1});}copy.remove();
+  if(r.width&&r.height){const box=clampExportBox({x:(r.left-bounds.left)/bounds.width*100,y:(r.top-bounds.top)/bounds.height*100,w:r.width/bounds.width*100,h:r.height/bounds.height*100});Object.assign(copy.style,{position:'relative',inset:'auto',left:'0',top:'0',width:'100%',height:'100%'});passiveMarkup(copy);if(asset&&asset.template.id===node.dataset.assetOverlay){layers.push({...box,id:'asset-'+asset.template.id,name:asset.template.name,kind:'asset',assetTemplate:structuredClone(asset.template),assetAlert:asset.alert?structuredClone(asset.alert):undefined,assetImage:node.querySelector<HTMLImageElement>('.asset-card-image img')?.src??'',assetLayerImages:Object.fromEntries([...node.querySelectorAll<HTMLElement>('[data-asset-layer]')].map(el=>[el.dataset.assetLayer!,el.querySelector('img')?.src??''])),font:1});}else layers.push({...box,id:'asset-'+node.dataset.assetOverlay,name:node.dataset.assetName??'Asset graphic',kind:'markup',html:copy.outerHTML,font:1});}copy.remove();
  }
  clone.querySelectorAll('.asset-broadcast-layer').forEach(n=>n.remove());
  const attribution=stage.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim()??'';

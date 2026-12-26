@@ -1,3 +1,4 @@
+import {precipitationFields} from './forecastComposition';
 import {discoverHrrr} from './futurecast';
 import {discoverGfs} from './gfs';
 import type { Feature } from 'geojson';
@@ -71,17 +72,23 @@ export async function gridFrames(p:Product,signal:AbortSignal,forecastModel:'hrr
 }
 export async function gridBytes(p:Product,frame:Frame,signal:AbortSignal):Promise<ArrayBuffer>{
  if(p.family==='mrms')return(await response(frame.key,signal)).arrayBuffer();
- const idx=await(await response(frame.key+'.idx',signal)).text();const lines=idx.trim().split('\n').map(l=>l.split(':'));
- const wanted=p.field==='FEELS'?[['TMP','2 m above ground'],['RH','2 m above ground'],['UGRD','10 m above ground'],['VGRD','10 m above ground']]:[[p.field==='TMP24'?'TMP':p.field,p.field==='REFC'||p.field==='TCDC'?'entire atmosphere':p.field==='PRES'?'surface':p.field==='WIND'?'10 m above ground':'2 m above ground']];
- const parts=await Promise.all(wanted.map(async ([field,level])=>{
-  const index=lines.findIndex(l=>l[3]===field&&l[4]===level);
+ const wanted=p.field==='PTYPE'?precipitationFields:p.field==='COMPOSITE'?[...precipitationFields,['TCDC','entire atmosphere'],['TMP','2 m above ground']]:p.field==='BOUNDARIES'?[['TMP','2 m above ground'],['UGRD','10 m above ground'],['VGRD','10 m above ground']]:p.field==='FEELS'?[['TMP','2 m above ground'],['RH','2 m above ground'],['UGRD','10 m above ground'],['VGRD','10 m above ground']]:[[p.field==='TMP24'?'TMP':p.field,p.field==='REFC'||p.field==='TCDC'?'entire atmosphere':p.field==='PRES'?'surface':p.field==='WIND'?'10 m above ground':'2 m above ground']];
+ const extra=p.includeBoundaries&&(p.field==='PTYPE'||p.field==='COMPOSITE')?[...(p.field==='PTYPE'?[ ['TMP','2 m above ground'] ]:[]),['UGRD','10 m above ground'],['VGRD','10 m above ground']]:[];
+ return gridRanges(frame.key,[...wanted,...extra] as readonly (readonly [string,string])[],signal);
+}
+export async function gridRanges(key:string,wanted:readonly (readonly [string,string])[],signal:AbortSignal):Promise<ArrayBuffer>{
+ const idx=await(await response(key+'.idx',signal)).text();const lines=idx.trim().split('\n').map(l=>l.split(':'));
+ const hourMatch=/(?:\.wrf(?:sfc|prs)f(\d{2})\.grib2|\.pgrb2\.0p25\.f(\d{3}))$/.exec(key);
+ const forecastHour=hourMatch?Number(hourMatch[1]??hourMatch[2]):null;
+ const parts=await limitedMap([...wanted],async ([field,level])=>{
+  const index=lines.findIndex(l=>l[3]===field&&l[4]===level&&(forecastHour===null||l[5]===forecastHour+' hour fcst'||forecastHour===0&&l[5]==='anl'));
   if(index<0)throw Error(`NOAA index lacks ${field} at ${level}`);
   const start=Number(lines[index][1]),end=lines[index+1]?Number(lines[index+1][1])-1:undefined;
   if(!Number.isSafeInteger(start)||start<0||end!==undefined&&(!Number.isSafeInteger(end)||end<start||end-start>32*1024*1024))throw Error('Invalid or oversized GRIB range');
-  const r=await fetch(frame.key,{signal:AbortSignal.any([signal,AbortSignal.timeout(30000)]),headers:{Range:`bytes=${start}-${end??''}`}});
+  const r=await fetch(key,{signal:AbortSignal.any([signal,AbortSignal.timeout(30000)]),headers:{Range:`bytes=${start}-${end??''}`}});
   if(r.status!==206)throw Error('Provider did not honor bounded GRIB byte range');
-  const bytes=await r.arrayBuffer();if(end!==undefined&&bytes.byteLength!==end-start+1)throw Error('Truncated GRIB byte range');return new Uint8Array(bytes);
- }));
+  const bytes=await r.arrayBuffer();if(bytes.byteLength>32*1024*1024)throw Error('Oversized GRIB range');if(end!==undefined&&bytes.byteLength!==end-start+1)throw Error('Truncated GRIB byte range');return new Uint8Array(bytes);
+ });
  if(parts.length===1)return parts[0].buffer as ArrayBuffer;
  const total=parts.reduce((n,v)=>n+v.byteLength,0);if(total>48*1024*1024)throw Error('Composite GRIB payload oversized');
  const combined=new Uint8Array(total);let offset=0;for(const v of parts){combined.set(v,offset);offset+=v.byteLength;}return combined.buffer;

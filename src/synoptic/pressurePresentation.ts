@@ -3,9 +3,10 @@ export type PressureKind='H'|'L';
 export type PressureStyle={high:string;low:string;scale:number;alignment:'map'|'viewport'};
 export const DEFAULT_PRESSURE_STYLE:PressureStyle={high:'high-disc',low:'low-disc',scale:1,alignment:'map'};
 const high=['high-disc','high-white','letter'],low=['low-disc','low-metal','low-white','letter'];
+const custom=(v:unknown):v is string=>typeof v==='string'&&/^asset:(?:managed\/(?:general|pressure|weather|alerts|logos|backgrounds|graphics)\/|(?:png|svg)\/)[^/\\]+\.(?:png|svg|webp|jpe?g)$/i.test(v)&&!v.includes('..');
 export function normalizePressureStyle(value?:Partial<PressureStyle>|null):PressureStyle{
- return {high:high.includes(value?.high??'')?value!.high!:DEFAULT_PRESSURE_STYLE.high,
- low:low.includes(value?.low??'')?value!.low!:DEFAULT_PRESSURE_STYLE.low,
+ return {high:(high.includes(value?.high??'')||custom(value?.high))?value!.high!:DEFAULT_PRESSURE_STYLE.high,
+ low:(low.includes(value?.low??'')||custom(value?.low))?value!.low!:DEFAULT_PRESSURE_STYLE.low,
  scale:typeof value?.scale==='number'&&Number.isFinite(value.scale)?Math.max(.5,Math.min(1.8,value.scale)):1,
  alignment:value?.alignment==='viewport'?'viewport':'map'};
 }
@@ -81,4 +82,17 @@ export function pressureLabelPositions(items:PressurePlacement[],width:number,he
   positions.set(id,{x:best.x-center.x,y:best.y-center.y});
  }
  return positions;
+}
+
+/** Reduce only crowded pressure artwork; never move the geographic anchor. */
+export function fitPressureDensity<T extends PressurePlacement>(items:T[]):T[]{
+ return items.map(item=>{
+  const distances=items.filter(other=>other.id!==item.id).map(other=>Math.hypot(item.center.x-other.center.x,item.center.y-other.center.y));
+  const nearest=Math.min(Infinity,...distances);
+  // Keep ordinary H/L pairs broadcast-sized. Only tightly clustered groups
+  // get a stronger reduction, bounded to retain recognizability.
+  const crowded=distances.filter(distance=>distance<item.diameter*.85).length>=2;
+  const diameter=Math.min(item.diameter,Math.max(item.diameter*(crowded?.75:.96),nearest*.84));
+  return {...item,diameter};
+ });
 }

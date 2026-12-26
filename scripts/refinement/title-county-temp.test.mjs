@@ -8,8 +8,8 @@ const transpile=(file,dependencies={})=>{
  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  new Function('exports','require',compiled)(exports,name=>Object.hasOwn(dependencies,name)?dependencies[name]:require(name));return exports;
 };
-const model=transpile('src/synoptic/model.ts'),palette=transpile('src/synoptic/palette.ts');
-const {gridWeatherKey}=transpile('src/synoptic/titleKeys.ts',{'./model':model,'./palette':palette});
+const model=transpile('src/synoptic/model.ts'),composition=transpile('src/synoptic/forecastComposition.ts'),palette=transpile('src/synoptic/palette.ts',{'./forecastComposition':composition});
+const {gridWeatherKey}=transpile('src/synoptic/titleKeys.ts',{'./model':model,'./palette':palette,'./forecastComposition':composition});
 const {analyzedObjects}=transpile('src/synoptic/contours.ts');
 const current=transpile('src/current-weather/model.ts'), observations=transpile('src/current-weather/observations.ts');
 const {temperatureFeatures}=transpile('src/current-weather/TemperatureOverlay.tsx',{'./observations':observations,'./model':current});
