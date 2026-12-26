@@ -1,0 +1,33 @@
+.rbrwx-broadcast-workspace .export-studio-dialog{width:min(1400px,calc(100vw - 32px));max-height:calc(100vh - 32px);height:min(880px,calc(100vh - 32px))}
+.export-studio-dialog>.program-title-dialog-inner{height:100%;max-height:100%;display:flex;flex-direction:column}
+.export-studio-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,385px);min-height:0;flex:1;gap:12px;padding:12px}
+.export-preview-side{min-width:0;min-height:0;background:#0a141e;border:1px solid #425c72;display:flex;flex-direction:column;gap:6px;padding:10px}
+.export-preview-heading{display:flex;justify-content:space-between;color:#b7d5e8;font-size:12px;font-weight:700}
+.export-preview-fit{position:relative;flex:1;min-height:150px;overflow:hidden;background:#071019}
+.export-composition{position:absolute;isolation:isolate;overflow:hidden;container-type:inline-size;background:#101b20;touch-action:none;font-family:Arial,Helvetica,sans-serif}
+.export-composition .forecast-graphic-stage{z-index:1}
+.export-base-map{position:absolute;transform-origin:top left;pointer-events:none;overflow:hidden;z-index:0}
+.export-base-map--graphic{z-index:2}
+.export-base-map .operator-map-layer{position:absolute;inset:0}
+.export-base-map .maplibregl-canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
+.export-element{position:absolute;container-type:inline-size;z-index:6;box-sizing:border-box;cursor:move}
+.export-element--image>img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.export-element--title{background:transparent}
+.export-element--legend .broadcast-legend{font-size:calc(clamp(17px,1.4cqw,27px)*var(--legend-scale,1))}
+.export-element--text,.export-element--bar,.export-element--icon{display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.export-element-text{padding:.2em .35em;font-size:calc(clamp(15px,7cqw,110px)*var(--export-font-scale,1));font-weight:800;line-height:1.1;white-space:pre-wrap;overflow-wrap:anywhere}
+.export-element--icon .export-element-text{font-size:calc(clamp(24px,45cqw,185px)*var(--export-font-scale,1))}
+.export-markup{width:100%;height:100%;pointer-events:none}
+.export-element[data-export-selected=true],.export-composition .forecast-object[data-export-selected=true]{outline:3px solid #69dbff;outline-offset:2px}
+.export-composition .forecast-object--static{pointer-events:auto;cursor:move}
+.export-attribution{position:absolute;z-index:15;bottom:.65%;right:.8%;max-width:96%;font:600 clamp(12px,.72cqw,18px)/1.15 Arial;color:#f0f5fc;background:#152636d9;padding:.3em .65em;border-radius:.3em;pointer-events:none}
+.export-inspector{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:5px 8px 12px 6px}
+.export-inspector label{display:grid;gap:5px;font-size:13px;color:#c6dbe8}.export-inspector h3{font-size:15px;margin:3px 0}
+.export-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.export-presets button{display:grid;justify-items:center;gap:4px;align-content:end;min-height:90px;padding:8px}
+.export-format-symbol{height:38px;max-width:75px;background:#203b51;border:1px solid #a2c4d6;display:block}
+.export-object-list{display:grid;max-height:225px;overflow:auto;gap:3px;padding:3px;border:1px solid #365169}.export-object-list button{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left}
+.export-icon-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.export-icon-grid button{font-size:20px;padding:6px}
+.export-status{flex:1;min-width:0;overflow-wrap:anywhere}
+.export-studio-dialog textarea{width:100%;box-sizing:border-box;background:#0d1926;color:#fff;border:1px solid #516c84;padding:8px;font:14px Arial}
+.export-studio-dialog .studio-geometry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:790px){.export-studio-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(180px,1fr) minmax(200px,1fr);overflow:hidden}.export-studio-dialog>.program-title-dialog-inner>footer{flex-wrap:wrap}}

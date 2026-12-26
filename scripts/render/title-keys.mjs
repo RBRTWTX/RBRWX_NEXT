@@ -38,6 +38,16 @@ try{
  await keyChoice.click();
  await banner.locator('[data-weather-key]').waitFor();
  await page.screenshot({path:path.join(out,'program-title-weather-popup.png')});
+ await popup.getByRole('button',{name:'Legend layout library',exact:true}).click();
+ for(const [label,mode] of [['Vertical','vertical'],['Floating','floating'],['Multiple rows','multiple'],['Horizontal','horizontal']]){
+   await popup.getByRole('button',{name:new RegExp('^'+label)}).click();
+   assert.equal(await banner.locator('[data-weather-key]').getAttribute('data-legend-layout'),mode);
+ }
+ await popup.getByRole('combobox',{name:'Additional weather key'}).selectOption({index:2});
+ await popup.getByRole('button',{name:'Add additional key'}).click();
+ assert.ok(await banner.locator('.broadcast-multi-key [data-weather-key]').count()>=2);
+ await popup.getByRole('button',{name:/^Remove /}).click();
+ await popup.getByRole('button',{name:'Weather key library',exact:true}).click();
  await popup.getByRole('button',{name:/Match scene/}).click();
  await popup.getByRole('button',{name:'Appearance & position',exact:true}).click();
  await popup.getByRole('button',{name:/Studio Edge/}).click();

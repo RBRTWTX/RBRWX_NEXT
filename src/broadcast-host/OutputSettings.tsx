@@ -9,6 +9,7 @@ export const OUTPUT_PRESETS=[
  {name:'Portrait',ratio:'4:5',width:1080,height:1350},
  {name:'Tall',ratio:'9:16',width:1080,height:1920},
 ] as const;
+export const PROGRAM_FRAME={width:1920,height:1080} as const;
 export interface OutputSettings {width:number;height:number;preview:number;dock:number}
 const key='rbrwx.output-settings.v1';
 const defaultSettings:OutputSettings={width:1920,height:1080,preview:90,dock:34};
@@ -22,33 +23,29 @@ export function OutputPreview({settings,children,menu}:{settings:OutputSettings;
  const wrap=useRef<HTMLElement>(null);
  const [size,setSize]=useState({width:1,height:1});
  useEffect(()=>{const node=wrap.current!;const resize=()=>setSize({width:node.clientWidth,height:node.clientHeight});const observer=new ResizeObserver(resize);observer.observe(node);resize();return()=>observer.disconnect();},[]);
- const scale=Math.max(.001,Math.min((size.width-12)/settings.width,(size.height-12)/settings.height)*settings.preview/100);
+ const scale=Math.max(.001,Math.min((size.width-12)/PROGRAM_FRAME.width,(size.height-12)/PROGRAM_FRAME.height)*settings.preview/100);
  return <section className="operator-preview-wrap" ref={wrap} aria-label="Program preview">
-   <section className="map-stage operator-canvas-stage" style={{width:settings.width,height:settings.height,left:(size.width-settings.width*scale)/2,top:(size.height-settings.height*scale)/2,transform:`scale(${scale})`,transformOrigin:'top left'}}>{children}</section>
+   <section className="map-stage operator-canvas-stage" style={{width:PROGRAM_FRAME.width,height:PROGRAM_FRAME.height,left:(size.width-PROGRAM_FRAME.width*scale)/2,top:(size.height-PROGRAM_FRAME.height*scale)/2,transform:`scale(${scale})`,transformOrigin:'top left'}}>{children}</section>
    {menu}
-   <span className="preview-size-note">{settings.width} × {settings.height} · Preview {settings.preview}%</span>
+   <span className="preview-size-note">1920 × 1080 · Preview {settings.preview}%</span>
  </section>;
 }
-export function OutputDialog({settings,change,exporting,onExport}:{settings:OutputSettings;change:(v:OutputSettings)=>void;exporting:boolean;onExport:()=>void}){
+export function OutputDialog({settings,change}:{settings:OutputSettings;change:(v:OutputSettings)=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
- const current=OUTPUT_PRESETS.find(p=>p.width===settings.width&&p.height===settings.height);
  return <>
-  <button type="button" className="output-size-button" onClick={()=>dialog.current?.showModal()} title="Output size and operator preview settings">SIZE · {current?.ratio??'CUSTOM'}</button>
-  <dialog ref={dialog} className="output-dialog" aria-label="Output and preview settings">
-   <header><div><h2>Output &amp; preview</h2><small>PNG dimensions are independent of the operator preview.</small></div><button type="button" aria-label="Close output settings" onClick={()=>dialog.current?.close()}>×</button></header>
+  <button type="button" className="output-size-button" onClick={()=>dialog.current?.showModal()} title="Operator preview settings">PREVIEW</button>
+  <dialog ref={dialog} className="output-dialog" aria-label="Operator preview settings">
+   <header><div><h2>Operator workspace</h2><small>Program and capture window remain 1920 × 1080.</small></div><button type="button" aria-label="Close preview settings" onClick={()=>dialog.current?.close()}>×</button></header>
    <div className="output-dialog-body">
-    <h3>PNG format</h3><div className="output-presets">{OUTPUT_PRESETS.map(p=><button key={p.ratio} type="button" aria-pressed={current===p} onClick={()=>change({...settings,width:p.width,height:p.height})}><span className="output-format-symbol" style={{aspectRatio:`${p.width}/${p.height}`,width:p.width>=p.height?48:48*p.width/p.height}}/><strong>{p.name}</strong><small>{p.width} × {p.height}</small></button>)}</div>
-    <div className="output-custom"><label>Width (px)<input type="number" aria-label="Output width" min={480} max={3840} step={1} key={'w'+settings.width} defaultValue={settings.width} onBlur={e=>change({...settings,width:limit(Number(e.target.value),480,3840,settings.width)})}/></label><label>Height (px)<input type="number" aria-label="Output height" min={480} max={3840} step={1} key={'h'+settings.height} defaultValue={settings.height} onBlur={e=>change({...settings,height:limit(Number(e.target.value),480,3840,settings.height)})}/></label></div>
-    <h3>Operator workspace</h3>
     <label className="output-range">Preview size <output>{settings.preview}%</output><input type="range" aria-label="Preview size" min={50} max={100} value={settings.preview} onChange={e=>change({...settings,preview:Number(e.target.value)})}/></label>
     <label className="output-range">Lower information panel <output>{settings.dock}%</output><input type="range" aria-label="Lower information panel" min={23} max={48} value={settings.dock} onChange={e=>change({...settings,dock:Number(e.target.value)})}/></label>
-    <small>Changing only the preview or panel size never changes PNG pixels. Changing the PNG format reframes the map; graphic layouts reflow to fill the selected frame.</small>
+    <small>PNG dimensions and output-only composition are chosen in Export Studio.</small>
    </div>
-   <footer><button type="button" onClick={()=>change(defaultSettings)}>Reset defaults</button><button type="button" disabled={exporting} onClick={()=>{dialog.current?.close();onExport();}}>Export PNG</button><button type="button" onClick={()=>dialog.current?.close()}>Done</button></footer>
+   <footer><button type="button" onClick={()=>change({...settings,preview:90,dock:34})}>Reset preview</button><button type="button" onClick={()=>dialog.current?.close()}>Done</button></footer>
   </dialog>
  </>;
 }
-function captureMap(map:WeatherMap):Promise<string>{
+export function captureMap(map:WeatherMap):Promise<string>{
  return new Promise((resolve,reject)=>{
   const render=()=>{clearTimeout(timeout);try{const source=map.getCanvas(),canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;const ctx=canvas.getContext('2d');if(!ctx||!canvas.width||!canvas.height)throw Error('Map canvas is not ready');ctx.drawImage(source,0,0);resolve(canvas.toDataURL('image/png'));}catch(error){reject(error);}};
   const timeout=setTimeout(()=>{map.off('render',render);reject(Error('Map did not render in time'));},8000);
@@ -73,10 +70,7 @@ export async function renderProgramPng(stage:HTMLElement,map:WeatherMap|null):Pr
  host.append(clone);document.body.append(host);
  try{
   await Promise.all([...clone.querySelectorAll('img')].filter(i=>i.src).map(i=>i.decode().catch(()=>{throw Error('An image in the program could not be loaded for export');})));
-  const {toBlob}=await import('html-to-image');
-  const blob=await toBlob(clone,{width,height,canvasWidth:width,canvasHeight:height,pixelRatio:1,skipFonts:true,backgroundColor:'#101b20',style:{transform:'none'}});
-  if(!blob||!blob.size)throw Error('PNG encoder returned no image');
-  return blob;
+  return await encodeOutputPng(clone,width,height);
  }finally{host.remove();}
 }
 export async function saveProgramPng(blob:Blob):Promise<string>{
@@ -85,4 +79,13 @@ export async function saveProgramPng(blob:Blob):Promise<string>{
   return invoke<string>('save_program_png',{data});
  }
  const name='RBRWX_'+new Date().toISOString().replace(/[:.]/g,'-')+'.png',url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);return name;
+}
+
+/** Existing PNG adapter shared by program capture and the independent export studio. */
+export async function encodeOutputPng(node:HTMLElement,width:number,height:number):Promise<Blob>{
+ await document.fonts.ready;
+ const {toBlob}=await import('html-to-image');
+ const blob=await toBlob(node,{width,height,canvasWidth:width,canvasHeight:height,pixelRatio:1,skipFonts:true,backgroundColor:'#101b20',style:{transform:'none',outline:'none'}});
+ if(!blob?.size)throw Error('PNG encoder returned no image');
+ return blob;
 }

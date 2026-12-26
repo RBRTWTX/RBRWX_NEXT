@@ -45,3 +45,4 @@
 .wxg-key-ticks > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .wxg-key-ticks > span:first-child { transform: none; }
 .wxg-key-ticks > span:last-child { transform: translateX(-100%); }
+.wxg-key-thumbnail .wxg-key-color{height:18px}

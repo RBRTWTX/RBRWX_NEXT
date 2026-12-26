@@ -1,24 +1,26 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { KeyStrip } from './keys/Keys';
+import {BroadcastLegend,type LegendAppearance,type LegendContent} from './keys/LegendLayout';
 import type { WeatherKey } from './keys/model';
 import './broadcastTitle.css';
 
 export interface TitleOption { id: string; title: string }
-export function BroadcastTitle({ title, time, subtitle, weatherKey, legend, design, style, className = '', alwaysDetail=false }: {
+export function BroadcastTitle({ title, time, subtitle, weatherKey, legend, design, style, className = '', alwaysDetail=false, legendContent, legendAppearance }: {
   title: ReactNode; alwaysDetail?:boolean; time?: ReactNode; subtitle?: ReactNode; weatherKey?: WeatherKey; legend?: ReactNode;
-  design?: string; style?: CSSProperties; className?: string;
+  design?: string; style?: CSSProperties; className?: string; legendContent?:LegendContent; legendAppearance?:LegendAppearance;
 }) {
   return <header className={`broadcast-title ${className}`} data-bar-design={design} style={style}>
     <div className="broadcast-title-main">
       <div className="broadcast-title-name">{title}</div>
       {time && <div className="broadcast-title-time">{time}</div>}
     </div>
-    {(alwaysDetail || subtitle || weatherKey || legend) && <div className="broadcast-title-detail">
+    {(alwaysDetail || subtitle || weatherKey || legend || legendContent) && <div className="broadcast-title-detail">
       {subtitle && <div className="broadcast-title-subtitle">{subtitle}</div>}
-      {weatherKey && <div className="broadcast-title-palette" data-weather-key={weatherKey.id}>
+      {!legendContent && weatherKey && <div className="broadcast-title-palette" data-weather-key={weatherKey.id}>
         <div className="broadcast-title-key-name">{weatherKey.shortName ?? weatherKey.name}{weatherKey.unit && ` · ${weatherKey.unit}`}</div>
         <KeyStrip value={weatherKey}/>
       </div>}
+      {legendContent&&<BroadcastLegend content={legendContent} appearance={legendAppearance}/>}
       {legend && <div className="broadcast-title-legend">{legend}</div>}
     </div>}
   </header>;

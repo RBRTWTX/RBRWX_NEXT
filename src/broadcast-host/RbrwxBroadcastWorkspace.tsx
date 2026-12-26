@@ -1,4 +1,7 @@
-import {OutputDialog,OutputPreview,useOutputSettings,renderProgramPng,saveProgramPng} from './OutputSettings';
+import {OutputDialog,OutputPreview,useOutputSettings,PROGRAM_FRAME} from './OutputSettings';
+import {ExportStudioButton} from './ExportStudio';
+import {MapStyleLibraryButton,useMapStyleLibrary} from './MapStyleLibrary';
+import {GraphicPackageLibraryButton} from './GraphicPackageLibrary';
 import {ProgramTitleHost,ProgramTitleButton,ProgramTitleOverlay} from './ProgramTitle';
 import {useTemperatureOverlay} from '../current-weather/TemperatureOverlay';
 import {PRODUCTS} from '../synoptic/model';
@@ -215,8 +218,9 @@ function ContextDock({
   healthMessage,
   hiddenMenuAvailable,
   setHiddenMenuAvailable,
-  temperatureEnabled, temperatureAvailable, temperatureStatus, toggleTemperature,
+  temperatureEnabled, temperatureAvailable, temperatureStatus, toggleTemperature,mapStyles,
 }: {
+  mapStyles:ReturnType<typeof useMapStyleLibrary>;
   temperatureEnabled:boolean; temperatureAvailable:boolean; temperatureStatus:string; toggleTemperature:()=>void;
   tab: ContextTab;
   setTab: (tab: ContextTab) => void;
@@ -242,6 +246,8 @@ function ContextDock({
   const tabs=forecast.active?[['properties','Scene settings'],['tools','System tools']] as const:[['palettes','Weather & palettes'],['properties','Scene settings'],['tools','Map & system tools']] as const;
   return <aside className="control-panel operator-context-dock">
     <div className="operator-launch-list"><div className="panel-heading"><span>CONTROL CENTER</span></div>
+      <GraphicPackageLibraryButton/>
+      {!forecast.active&&<MapStyleLibraryButton model={mapStyles}/>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('objects')}>Graphic studio <span>›</span></button>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('add')}>Add elements <span>›</span></button>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('assets')}>Asset library <span>›</span></button>}
@@ -376,15 +382,13 @@ function OperatorWorkspace({
   const dataStatus=forecast.active?(isManualGraphic?'Operator graphic · no automatic weather data':forecast.message):synoptic.active?synoptic.snapshot.status:qpf.active?qpf.snapshot.message:weather.product==='map'?healthMessage:weather.snapshot.message;
   const waiting=(!forecast.active||radar.enabled)&&!synoptic.map||forecast.active&&!isManualGraphic&&forecast.status==='loading'||synoptic.active&&!synoptic.snapshot.payload&&!synoptic.snapshot.status.startsWith('UNAVAILABLE')||qpf.active&&!qpf.snapshot.issueTime&&!/unavailable/i.test(qpf.snapshot.message)||!forecast.active&&!qpf.active&&!synoptic.active&&weather.product!=='map'&&weather.snapshot.status==='loading';
   const [outputSettings,setOutputSettings]=useOutputSettings();
-  const [exporting,setExporting]=useState(false);
-  const [exportStatus,setExportStatus]=useState('');
-  const exportPng=async()=>{if(exporting||waiting)return;setExporting(true);setExportStatus('Rendering PNG…');try{const stage=document.querySelector<HTMLElement>('.operator-canvas-stage');if(!stage)throw Error('Program is not ready');const blob=await renderProgramPng(stage,synoptic.map);const path=await saveProgramPng(blob);setExportStatus('Saved · '+path);}catch(error){setExportStatus('Export failed · '+String(error));}finally{setExporting(false);}};
+  const mapStyles=useMapStyleLibrary(synoptic.map);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [rightTab, setRightTab] = useState<ContextTab>('properties');
   const [contentTab, setContentTab] = useState<ContentTab>('scenes');
   const [popoutMessage, setPopoutMessage] = useState('');
   useEffect(()=>{let stopped=false;const check=async()=>{try{const open=await invoke<boolean>('canvas_window_open');if(!stopped&&typeof open==='boolean')setPopoutMessage(open?'CANVAS WINDOW OPEN':'');}catch{}};void check();const timer=setInterval(()=>void check(),2000);return()=>{stopped=true;clearInterval(timer);};},[]);
-  useEffect(()=>{const key=(event:KeyboardEvent)=>{const target=event.target as HTMLElement|null;if(target?.isContentEditable||target?.closest('input,textarea,select')||!(event.ctrlKey||event.metaKey))return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();onAirCommand(k==='y'||event.shiftKey?'edit:redo':'edit:undo');}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onAirCommand]);
+  useEffect(()=>{const key=(event:KeyboardEvent)=>{const target=event.target as HTMLElement|null;if(document.querySelector('.export-studio-dialog[open]')||target?.isContentEditable||target?.closest('input,textarea,select')||!(event.ctrlKey||event.metaKey))return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();onAirCommand(k==='y'||event.shiftKey?'edit:redo':'edit:undo');}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onAirCommand]);
   const popoutOpen = popoutMessage === 'CANVAS WINDOW OPEN';
   const zoomLabel = useMemo(() => camera.zoom.toFixed(1), [camera.zoom]);
 
@@ -437,7 +441,7 @@ function OperatorWorkspace({
         <small>PREVIEW · {broadcast.previewScene?.title ?? '—'}</small>
       </div>
       <div className="topbar-status">
-        {forecast.active?<ForecastStudioButton frame={outputSettings}/>:<ProgramTitleButton/>}<OperatorToolsPopup onPopout={openPopout}/>
+        {forecast.active?<ForecastStudioButton frame={PROGRAM_FRAME}/>:<ProgramTitleButton/>}<OperatorToolsPopup onPopout={openPopout}/>
         <span className={`health health--${health}`}>{healthLabel[health]}</span>
         <span>ZOOM {zoomLabel}</span>
         {popoutMessage && <span>{popoutMessage}</span>}
@@ -462,17 +466,17 @@ function OperatorWorkspace({
           onCameraChange={setCamera}
         />}</QpfMapConnection>}</WeatherMapConnection>
       </div>
-      {forecast.active && <ForecastGraphicEditorStage frame={outputSettings} />}
+      {forecast.active && <ForecastGraphicEditorStage frame={PROGRAM_FRAME} />}
       {!forecast.active&&synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
       <ProgramTitleOverlay />
       {!forecast.active&&temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing />
     </OutputPreview>
 
-    <OperatorTransport onPopout={openPopout} output={<><OutputDialog settings={outputSettings} change={setOutputSettings} exporting={exporting||waiting} onExport={()=>void exportPng()}/><button type="button" className="output-export-button" disabled={exporting||waiting} title={waiting?'Wait for program data to finish loading':'Save the current Program image'} onClick={()=>void exportPng()}>{exporting?'EXPORTING…':'EXPORT PNG'}</button></>}/>
-    {exportStatus&&<div className="operator-export-status" role="status" title={exportStatus}>{exportStatus}<button type="button" aria-label="Dismiss export status" onClick={()=>setExportStatus('')}>×</button></div>}
+    <OperatorTransport onPopout={openPopout} output={<><OutputDialog settings={outputSettings} change={setOutputSettings}/><ExportStudioButton settings={outputSettings} change={setOutputSettings} map={synoptic.map} disabled={!!waiting}/></>}/>
     <ContentBrowser tab={contentTab} setTab={setContentTab} dataStatus={dataStatus} mapStatus={healthMessage} temperatureStatus={temperatureAvailable?temperatureStatus:forecast.active?'Not applicable to non-map graphic':'Excluded from forecast/analysis to avoid mixing observation and valid times'} />
     <ContextDock
+      mapStyles={mapStyles}
       temperatureEnabled={temperatureEnabled} temperatureAvailable={temperatureAvailable} temperatureStatus={temperatureStatus} toggleTemperature={()=>setTemperatureOverrides(old=>({...old,[sceneKey]:!temperatureEnabled}))}
       tab={rightTab}
       setTab={setRightTab}
