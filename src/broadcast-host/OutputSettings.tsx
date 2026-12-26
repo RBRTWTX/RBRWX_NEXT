@@ -53,7 +53,7 @@ export function captureMap(map:WeatherMap):Promise<string>{
  });
 }
 /** Export the logical program stage, never the scaled operator preview. */
-export async function renderProgramPng(stage:HTMLElement,map:WeatherMap|null):Promise<Blob>{
+export async function renderProgramPng(stage:HTMLElement,map:WeatherMap|null,options:{omitAssets?:boolean}={}):Promise<Blob>{
  const width=stage.clientWidth,height=stage.clientHeight;
  if(!width||!height)throw Error('Program canvas has no size');
  const mapVisible=!stage.querySelector('.operator-map-layer--behind-graphic');
@@ -61,6 +61,7 @@ export async function renderProgramPng(stage:HTMLElement,map:WeatherMap|null):Pr
  const mapImage=mapVisible&&map?await captureMap(map):null;
  const host=document.createElement('div');host.className='rbrwx-broadcast-workspace';host.style.cssText=`position:fixed;left:-100000px;top:0;width:${width}px;height:${height}px;pointer-events:none`;
  const clone=stage.cloneNode(true) as HTMLElement;
+ if(options.omitAssets)clone.querySelectorAll('.asset-broadcast-layer').forEach(node=>node.remove());
  Object.assign(clone.style,{left:'0px',top:'0px',width:`${width}px`,height:`${height}px`,transform:'none',margin:'0',border:'0'});
  clone.querySelectorAll('canvas').forEach(canvas=>{if(!mapImage){canvas.remove();return;}const image=document.createElement('img');image.className=canvas.className;image.style.cssText=canvas.style.cssText;image.style.width='100%';image.style.height='100%';image.src=mapImage;image.alt='';canvas.replaceWith(image);});
  // Freeze crawls where the operator saw them; remove all edit/tool chrome.

@@ -46,6 +46,7 @@ export interface ForecastGraphicObject {
 
 export interface ForecastGraphicRenderObject extends ForecastGraphicObject {
   displayText?: string;
+  assignedAssetPath?: string;
 }
 
 export interface ForecastGraphicsSnapshot {

@@ -4,6 +4,7 @@ import {installBroadcastRouteImageResolver} from '../map/routeBadges';
 import {applyMapPresentation,type MapPresentation} from '../map/mapPresentation';
 import {Objects} from '../synoptic/Scene';
 import type {PackSnapshot} from '../synoptic/model';
+import type {PressureStyle} from '../synoptic/pressurePresentation';
 import {OnAirDrawing,type ToolsSnapshot} from '../synoptic/OnAirTools';
 import {captureMap} from './OutputSettings';
 import {BROADCAST_LAYER_GROUPS,BROADCAST_SOURCE_IDS} from '../map/broadcastMapContract';
@@ -18,11 +19,11 @@ const pendingCounty=new WeakMap<WeatherMap,Promise<void>>();
 
 export interface ExportMapDocument{
  style:StyleSpecification;center:[number,number];zoom:number;bearing:number;pitch:number;bounds:[[number,number],[number,number]];profile:MapPresentation;
- geographic:PackSnapshot[];drawing?:ToolsSnapshot;surfaceCaption?:string;
+ geographic:PackSnapshot[];drawing?:ToolsSnapshot;surfaceCaption?:string;pressureStyle?:PressureStyle;
 }
-export function freezeMapDocument(map:WeatherMap,profile:MapPresentation,geographic:PackSnapshot[],drawing?:ToolsSnapshot,surfaceCaption?:string):ExportMapDocument{
+export function freezeMapDocument(map:WeatherMap,profile:MapPresentation,geographic:PackSnapshot[],drawing?:ToolsSnapshot,surfaceCaption?:string,pressureStyle?:PressureStyle):ExportMapDocument{
  const style=structuredClone(map.getStyle());const c=map.getCenter(),b=map.getBounds();
- return {style,center:[c.lng,c.lat],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),bounds:[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],profile:structuredClone(profile),geographic:structuredClone(geographic),drawing:structuredClone(drawing),surfaceCaption};
+ return {style,center:[c.lng,c.lat],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),bounds:[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],profile:structuredClone(profile),geographic:structuredClone(geographic),drawing:structuredClone(drawing),surfaceCaption,pressureStyle:structuredClone(pressureStyle)};
 }
 export function fitExportMap(map:WeatherMap,document:ExportMapDocument){
  map.fitBounds(document.bounds,{padding:0,duration:0,maxZoom:18});
@@ -35,7 +36,7 @@ export async function exportMapImage(map:WeatherMap):Promise<string>{
  }
  return captureMap(map);
 }
-export function ExportMap({document,frame,profile,groups,showSurface,onMap,onStatus,resetKey}:{document:ExportMapDocument;frame:{width:number;height:number};profile:MapPresentation;groups:Record<string,boolean>;showSurface:boolean;onMap:(map:WeatherMap|null)=>void;onStatus:(status:string)=>void;resetKey:number}){
+export function ExportMap({document,frame,profile,groups,showSurface,pressureStyle,onMap,onStatus,resetKey}:{document:ExportMapDocument;frame:{width:number;height:number};profile:MapPresentation;groups:Record<string,boolean>;showSurface:boolean;pressureStyle?:PressureStyle;onMap:(map:WeatherMap|null)=>void;onStatus:(status:string)=>void;resetKey:number}){
  const container=useRef<HTMLDivElement>(null),instance=useRef<WeatherMap|null>(null),[map,setMap]=useState<WeatherMap|null>(null),[loaded,setLoaded]=useState(false);
  const callbacks=useRef({onMap,onStatus});callbacks.current={onMap,onStatus};
  useLayoutEffect(()=>{
@@ -74,7 +75,7 @@ export function ExportMap({document,frame,profile,groups,showSurface,onMap,onSta
  }},[map,loaded,profile,groups,document]);
  return <div className="export-live-map" data-export-map="true">
   <div ref={container} className="export-map-container" />
-  {map&&loaded&&document.geographic.map((snapshot,i)=>(i===0||showSurface)&&<Objects key={i} snapshot={snapshot} map={map}/>)}
+  {map&&loaded&&document.geographic.map((snapshot,i)=>(i===0||showSurface)&&<Objects key={i} snapshot={snapshot} map={map} pressureStyle={pressureStyle??document.pressureStyle}/>)}
   {map&&loaded&&document.drawing&&<OnAirDrawing map={map} snapshot={document.drawing}/>}
   {showSurface&&document.surfaceCaption&&<div className="export-surface-caption">{document.surfaceCaption}</div>}
  </div>;

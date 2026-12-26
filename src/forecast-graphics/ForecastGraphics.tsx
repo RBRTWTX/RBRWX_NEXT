@@ -19,6 +19,7 @@ import {
 import { loadForecastGraphicsData } from './forecastData';
 import {
   displayText,
+  resolveAutoText,
   freshSceneObjects,
   isForecastGraphicContent,
   nextObjectId,
@@ -31,6 +32,7 @@ import {
   type GraphicAssetEntry,
 } from './model';
 import './forecastGraphics.css';
+import {ASSET_SCOPE,conditionFor,type AssetSettings} from '../broadcast-graphics/assetAssignments';
 
 interface SceneState {
   template: ForecastGraphicTemplate;
@@ -53,6 +55,7 @@ interface ForecastGraphicsModel {
   selectedId: string | null;
   snapshot: ForecastGraphicsSnapshot;
   assets: GraphicAssetEntry[];
+  assetStatus:string;
   select: (id: string | null) => void;
   updateObject: (id: string, patch: Partial<ForecastGraphicObject>) => void;
   deleteObject: (id: string) => void;
@@ -72,6 +75,22 @@ interface ForecastGraphicsModel {
 const Context = createContext<ForecastGraphicsModel | null>(null);
 const STORAGE_KEY = 'rbrwx.forecast-graphics.cp1';
 const assetCache = new Map<string, string>();
+const assetInFlight=new Map<string,Promise<string>>();
+let cacheBytes=0,assetGeneration=0;
+function clearAssetCache(){assetCache.clear();assetInFlight.clear();cacheBytes=0;assetGeneration++;}
+function loadAsset(path:string){
+ const cached=assetCache.get(path);if(cached){assetCache.delete(path);assetCache.set(path,cached);return Promise.resolve(cached);}
+ const pending=assetInFlight.get(path);if(pending)return pending;
+ const generation=assetGeneration;
+ const request=invoke<string>('read_graphic_asset',{relativePath:path}).then(value=>{
+  if(generation===assetGeneration&&value.length<=32*1024*1024){
+   while(assetCache.size&&cacheBytes+value.length>32*1024*1024){const oldest=assetCache.keys().next().value!;cacheBytes-=assetCache.get(oldest)!.length;assetCache.delete(oldest);}
+   assetCache.set(path,value);cacheBytes+=value.length;
+  }
+  return value;
+ }).finally(()=>{if(assetInFlight.get(path)===request)assetInFlight.delete(path);});
+ assetInFlight.set(path,request);return request;
+}
 
 function validStoredScenes(value: unknown): Record<string, SceneState> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -117,6 +136,9 @@ export function ForecastGraphicsProvider({
   const [message, setMessage] = useState('Loading NWS forecast…');
   const [clockMinute, setClockMinute] = useState(() => Math.floor(Date.now()/60000));
   const [assets, setAssets] = useState<GraphicAssetEntry[]>([]);
+  const [assetStatus,setAssetStatus]=useState("Library not loaded");
+  const [assetSettings]=useSceneRecords<AssetSettings>(ASSET_SCOPE,()=>({}));
+  const iconRules=assetSettings.global?.icons;
   const dataAbort = useRef<AbortController | null>(null);
   const dataRef = useRef<ForecastGraphicsData | null>(null);
   dataRef.current = data;
@@ -265,14 +287,16 @@ export function ForecastGraphicsProvider({
   }, [active, sceneId, template]);
 
   const refreshAssets = useCallback(() => {
+    setAssetStatus('Loading local asset library…');clearAssetCache();
     void invoke<GraphicAssetEntry[]>('list_graphic_assets').then(list => {
       setAssets(Array.isArray(list) ? list.filter(item => item && (item.kind === 'png' || item.kind === 'svg')) : []);
-    }).catch(() => setAssets([]));
+      setAssetStatus(Array.isArray(list)?list.length+' local assets':'Asset library response invalid');
+    }).catch(error => {setAssets([]);setAssetStatus('Asset library unavailable: '+String(error));});
   }, []);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (document.querySelector('.export-studio-dialog[open]') || !active || !selectedId || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
+      if (document.querySelector('.export-studio-dialog[open],.asset-studio-dialog[open]') || !active || !selectedId || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
       const target = event.target as HTMLElement | null;
       if (target?.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
       event.preventDefault();
@@ -286,7 +310,8 @@ export function ForecastGraphicsProvider({
   const sceneStatus=status==='ready'&&needsForecastData&&!relevantData?'unavailable':status;
   const sceneMessage=sceneStatus==='unavailable'&&status==='ready'?'Required NWS scene data unavailable':message;
   const headerData=data&&(template==='hourly'||template==='planner')&&data.hourlyUpdatedAt?{...data,updatedAt:data.hourlyUpdatedAt}:data;
-  const renderObjects = useMemo<ForecastGraphicRenderObject[]>(() => objects.map(item => ({ ...item, displayText: item.textOverride!==undefined?item.textOverride:item.autoKey==='location'&&!data?location.name.toUpperCase():item.autoKey==='updated'?(!needsForecastData?'OPERATOR GRAPHIC':sceneStatus==='unavailable'?'DATA UNAVAILABLE':sceneStatus==='stale'?displayText(item,headerData)+' · STALE':(template==='right-now'||template==='clock-temperature')&&data?.observation?.time?displayText({...item,autoKey:'obs.time'},data):displayText(item,headerData)):displayText(item, data) })), [data, objects,location.name,needsForecastData,clockMinute,sceneStatus,template,headerData]);
+  const assignedPath=(item:ForecastGraphicObject)=>{if(item.kind!=='icon'||!item.autoKey||item.textOverride!==undefined||sceneStatus!=='ready'||!iconRules)return undefined;const condition=conditionFor(resolveAutoText(item.autoKey.replace(/icon$/,'condition'),data));return condition?iconRules[condition]:undefined;};
+  const renderObjects = useMemo<ForecastGraphicRenderObject[]>(() => objects.map(item => ({ ...item, assignedAssetPath:assignedPath(item), displayText: item.textOverride!==undefined?item.textOverride:item.autoKey==='location'&&!data?location.name.toUpperCase():item.autoKey==='updated'?(!needsForecastData?'OPERATOR GRAPHIC':sceneStatus==='unavailable'?'DATA UNAVAILABLE':sceneStatus==='stale'?displayText(item,headerData)+' · STALE':(template==='right-now'||template==='clock-temperature')&&data?.observation?.time?displayText({...item,autoKey:'obs.time'},data):displayText(item,headerData)):displayText(item, data) })), [data, objects,location.name,needsForecastData,clockMinute,sceneStatus,template,headerData,iconRules]);
   const snapshot = useMemo<ForecastGraphicsSnapshot>(() => ({
     active,
     sceneId: active ? sceneId : null,
@@ -298,7 +323,7 @@ export function ForecastGraphicsProvider({
   const value = useMemo<ForecastGraphicsModel>(() => ({
     location,setLocation,editorTab,openEditor:(tab="objects")=>setEditorTab(tab),closeEditor:()=>setEditorTab(null),
     history:action=>{if(sceneId&&template)history(sceneId,action,{template,objects:freshSceneObjects(template)});},
-    active, sceneId, title, template, data, status:sceneStatus, message:sceneMessage, objects, selectedId, snapshot, assets,
+    active, sceneId, title, template, data, status:sceneStatus, message:sceneMessage, objects, selectedId, snapshot, assets,assetStatus,
     select: setSelectedId,
     updateObject,
     deleteObject,
@@ -313,7 +338,7 @@ export function ForecastGraphicsProvider({
     showTitle,
     refreshData: loadData,
     refreshAssets,
-  }), [active, addAsset, addIcon, addShape, addText, assets, bringSelectedFront, data, deleteObject, duplicateSelected, loadData, message, objects, sceneId, selectedId, sendSelectedBack, snapshot, status, template, title, updateObject, resetScene, showTitle, refreshAssets, history,location,editorTab,sceneStatus,sceneMessage]);
+  }), [active, addAsset, addIcon, addShape, addText, assets,assetStatus, bringSelectedFront, data, deleteObject, duplicateSelected, loadData, message, objects, sceneId, selectedId, sendSelectedBack, snapshot, status, template, title, updateObject, resetScene, showTitle, refreshAssets, history,location,editorTab,sceneStatus,sceneMessage]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -345,20 +370,20 @@ function fitTypography(node:HTMLElement,frame:GraphicFrame,items:ForecastGraphic
  }
  for(const entries of fonts.values()){const size=Math.min(...entries.map(e=>e.size));for(const {el} of entries){el.style.fontSize=size+'px';el.style.alignContent='center';}}
 }
-function AssetImage({ relativePath }: { relativePath: string }) {
-  const [src, setSrc] = useState(() => assetCache.get(relativePath) ?? '');
+export function AssetImage({ relativePath, fallback }: { relativePath: string;fallback?:ReactNode }) {
+  const [image, setImage] = useState<{path:string;src:string}>(()=>({path:relativePath,src:assetCache.get(relativePath)??''}));
+  const src=image.path===relativePath?image.src:'';
   useEffect(() => {
     const cached = assetCache.get(relativePath);
-    if (cached) { setSrc(cached); return; }
+    if (cached) { setImage({path:relativePath,src:cached}); return; }
     let cancelled = false;
-    void invoke<string>('read_graphic_asset', { relativePath }).then(value => {
+    void loadAsset(relativePath).then(value => {
       if (cancelled) return;
-      assetCache.set(relativePath, value);
-      setSrc(value);
-    }).catch(() => { if (!cancelled) setSrc(''); });
+      setImage({path:relativePath,src:value});
+    }).catch(() => { if (!cancelled) setImage({path:relativePath,src:''}); });
     return () => { cancelled = true; };
   }, [relativePath]);
-  return src ? <img src={src} alt="" draggable={false} /> : <span className="forecast-asset-missing">ASSET</span>;
+  return src ? <img src={src} alt="" draggable={false} onError={()=>setImage({path:relativePath,src:''})}/> : fallback??<span className="forecast-asset-missing">ASSET</span>;
 }
 
 function ObjectBody({ item, value, editing, beginEdit, commit, cancelEdit }: {
@@ -369,6 +394,7 @@ function ObjectBody({ item, value, editing, beginEdit, commit, cancelEdit }: {
   commit?: (value: string) => void;
   cancelEdit?: () => void;
 }) {
+  if ('assignedAssetPath' in item && item.assignedAssetPath && !editing) return <AssetImage key={item.assignedAssetPath} relativePath={item.assignedAssetPath} fallback={<div className="forecast-object__text">{value}</div>}/>;
   if (item.kind === 'asset' && item.assetPath) return <AssetImage relativePath={item.assetPath} />;
   if (item.kind === 'shape') return null;
 

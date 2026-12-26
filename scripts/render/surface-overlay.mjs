@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
 const port=Number(process.env.RBRWX_RENDER_PORT??1437),server=await createServer({server:{hmr:false,watch:null,host:'127.0.0.1',port,strictPort:true}});await server.listen();let browser;
@@ -30,7 +31,18 @@ try{
  await overlay.locator('[data-weather-object=cold]').waitFor();assert.equal(await overlay.locator('[data-weather-object=H]').count(),1);assert.equal(await title.textContent(),'Broadcast Map');
  await open();await dialog.getByLabel('High and low pressure centers').uncheck();await done();assert.equal(await overlay.locator('[data-weather-object=H]').count(),0);assert.equal(await overlay.locator('[data-weather-object=cold]').count(),1);
  // A new scene starts off even when another lineup instance is on.
- console.log('OVERLAY READY');await take('National Surface Analysis');await stage.locator('[data-weather-object=cold]').waitFor();assert.equal(await overlay.count(),0);assert.equal(await page.getByRole('button',{name:/^SURFACE (ON|OFF)$/}).count(),0);
+ console.log('OVERLAY READY');await take('National Surface Analysis');await stage.locator('[data-weather-object=cold]').waitFor();const high=stage.locator('[data-weather-object=H] [data-pressure-symbol]').first(),low=stage.locator('[data-weather-object=L] [data-pressure-symbol]').first();
+ assert.equal(await high.getAttribute('data-pressure-symbol'),'high-disc');assert.equal(await low.getAttribute('data-pressure-symbol'),'low-disc');
+ assert.ok(await stage.locator('[data-weather-object=cold]').first().evaluate(node=>!!(node.compareDocumentPosition(node.parentElement.querySelector('[data-weather-object=H]'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+ assert.ok(Number(await high.getAttribute('data-pressure-diameter'))>=90,'national pressure center must be broadcast-sized');
+ assert.ok((await high.locator('image').getAttribute('href')).startsWith('data:image/webp'));assert.equal(await stage.locator('[data-weather-object=H] [data-pressure-value]').first().textContent(),'1024');
+ await page.getByRole('button',{name:/^Assets/}).click();const assets=page.getByRole('dialog',{name:'Asset studio'});await assets.getByRole('button',{name:'Pressure symbols',exact:true}).click();
+ await assets.getByRole('button',{name:'H · White / blue circulation',exact:true}).click();await assets.getByRole('button',{name:'L · Metallic red disc',exact:true}).click();
+ await assets.getByRole('button',{name:'Done',exact:true}).click();assert.equal(await high.getAttribute('data-pressure-symbol'),'high-white');assert.equal(await low.getAttribute('data-pressure-symbol'),'low-metal');
+ const flat=await high.getAttribute('transform');const mapBox=await stage.locator('.maplibregl-canvas').first().boundingBox();
+ await page.mouse.move(mapBox.x+mapBox.width*.55,mapBox.y+mapBox.height*.5);await page.mouse.down({button:'right'});await page.mouse.move(mapBox.x+mapBox.width*.59,mapBox.y+mapBox.height*.5+75,{steps:12});await page.mouse.up({button:'right'});
+ await page.waitForFunction(old=>document.querySelector('.operator-canvas-stage [data-weather-object=H] [data-pressure-symbol]')?.getAttribute('transform')!==old,flat,{timeout:10000});
+ console.log('PRESSURE STYLES AND MAP TILT VERIFIED');assert.ok(Number(await stage.locator('[data-weather-object=cold] path[stroke="#398eff"]').first().getAttribute('stroke-width'))>=7,'national front must be broadcast-sized');if(process.env.RBRWX_SURFACE_SCREENSHOT)await stage.screenshot({path:process.env.RBRWX_SURFACE_SCREENSHOT});assert.equal(await overlay.count(),0);assert.equal(await page.getByRole('button',{name:/^SURFACE (ON|OFF)$/}).count(),0);
  await page.getByRole('button',{name:/^Scene settings/}).click();
  const controls=page.getByRole('dialog',{name:'Control center'});await controls.getByRole('button',{name:'Copy WPC objects for manual refinement'}).click();await controls.getByRole('button',{name:'Close control center'}).click();
  console.log('MANUAL SURFACE COPIED');
@@ -62,7 +74,17 @@ try{
  assert.equal(await overlay.locator('[data-weather-object=cold] path').first().getAttribute('d'),livePath);
  await studio.getByLabel('Additional current surface objects').uncheck();assert.equal(await ex.locator('[data-weather-object=cold]').count(),0);assert.equal(await overlay.locator('[data-weather-object=cold]').count(),1);
  await studio.getByLabel('Additional current surface objects').check();await ex.locator('[data-weather-object=cold]').waitFor();
+ assert.equal(await ex.locator('[data-weather-object=H] [data-pressure-symbol]').first().getAttribute('data-pressure-symbol'),'high-white');
+ assert.equal(await ex.locator('[data-weather-object=L] [data-pressure-symbol]').first().getAttribute('data-pressure-symbol'),'low-metal');
+ await studio.getByLabel('Export high pressure symbol').selectOption('high-disc');
+ assert.equal(await ex.locator('[data-weather-object=H] [data-pressure-symbol]').first().getAttribute('data-pressure-symbol'),'high-disc');
+ assert.equal(await overlay.locator('[data-weather-object=H] [data-pressure-symbol]').first().getAttribute('data-pressure-symbol'),'high-white');
+ await studio.getByRole('button',{name:'Restore captured pressure style'}).click();
+ assert.equal(await ex.locator('[data-weather-object=H] [data-pressure-symbol]').first().getAttribute('data-pressure-symbol'),'high-white');
+ if(process.env.RBRWX_PRESSURE_PNG){const saving=page.waitForEvent('download',{timeout:60000});await studio.getByRole('button',{name:'Save PNG',exact:true}).click();const download=await saving;await download.saveAs(process.env.RBRWX_PRESSURE_PNG);const data=fs.readFileSync(process.env.RBRWX_PRESSURE_PNG);assert.equal(data.readUInt32BE(16),1080);assert.equal(data.readUInt32BE(20),1080);}
+
  await studio.getByRole('button',{name:'Close',exact:true}).click();
  await take('Right Now');assert.equal(await page.getByRole('button',{name:/^SURFACE (ON|OFF)$/}).count(),0);assert.equal(await overlay.count(),0);
+ await page.reload();await page.getByRole('button',{name:/^Assets/}).click();const reopened=page.getByRole('dialog',{name:'Asset studio'});await reopened.getByRole('button',{name:'Pressure symbols',exact:true}).click();assert.equal(await reopened.getByRole('button',{name:'H · White / blue circulation',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await reopened.getByRole('button',{name:'L · Metallic red disc',exact:true}).getAttribute('aria-pressed'),'true');await reopened.getByRole('button',{name:'Done',exact:true}).click();
  assert.deepEqual(errors,[]);console.log('PASS: off by default, official WPC objects, component toggles, combined GOES and MRMS imagery, title/key isolation, independent geographic export reprojection, graphic exclusion.');
 }finally{await browser?.close();await server.close();}

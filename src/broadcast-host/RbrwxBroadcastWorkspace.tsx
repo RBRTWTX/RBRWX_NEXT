@@ -1,5 +1,6 @@
 import {OutputDialog,OutputPreview,useOutputSettings,PROGRAM_FRAME} from './OutputSettings';
 import {SurfaceOverlayHost,SurfaceOverlayLayer,SurfaceOverlayButton} from './SurfaceOverlay';
+import {AssetStudioHost,AssetStudioButton,AssetBroadcastLayer} from './AssetStudio';
 import {ExportStudioButton} from './ExportStudio';
 import {MapStyleLibraryButton,useMapStyleLibrary} from './MapStyleLibrary';
 import {GraphicPackageLibraryButton} from './GraphicPackageLibrary';
@@ -251,7 +252,7 @@ function ContextDock({
       {!forecast.active&&<MapStyleLibraryButton model={mapStyles}/>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('objects')}>Graphic studio <span>›</span></button>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('add')}>Add elements <span>›</span></button>}
-      {forecast.active&&<button onClick={()=>forecast.openEditor('assets')}>Asset library <span>›</span></button>}
+      <AssetStudioButton/>
       {forecast.active&&<button onClick={()=>forecast.openEditor('data')}>Location & data <span>›</span></button>}
       {tabs.map(([id,label])=><button key={id} onClick={()=>{setTab(id);setOpened(true);}}>{label}<span>›</span></button>)}
       <small role="status">{forecast.active?forecast.message:healthMessage}</small>
@@ -469,7 +470,7 @@ function OperatorWorkspace({
       </div>
       {forecast.active && <ForecastGraphicEditorStage frame={PROGRAM_FRAME} />}
       {!forecast.active&&synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
-      <SurfaceOverlayLayer/><ProgramTitleOverlay />
+      <SurfaceOverlayLayer/><AssetBroadcastLayer/><ProgramTitleOverlay />
       {!forecast.active&&temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing />
     </OutputPreview>
@@ -516,7 +517,7 @@ function RbrwxOperatorWorkspaceRoot() {
     <RadarOverlayProvider><CurrentWeatherHost>
       <QpfHost><GraphicsHost>
         <ForecastGraphicsHost>
-          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost>
+          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost><AssetStudioHost>
           <OperatorWorkspace
           basemapMode={basemapMode}
           setBasemapMode={setBasemapMode}
@@ -531,7 +532,7 @@ function RbrwxOperatorWorkspaceRoot() {
           hiddenMenuAvailable={hiddenMenuAvailable}
           setHiddenMenuAvailable={setHiddenMenuAvailable}
           />
-          </SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
+          </AssetStudioHost></SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
         </ForecastGraphicsHost>
       </GraphicsHost></QpfHost>
     </CurrentWeatherHost></RadarOverlayProvider>
