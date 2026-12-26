@@ -42,7 +42,7 @@ export function OutputDialog({settings,change,exporting,onExport}:{settings:Outp
     <h3>Operator workspace</h3>
     <label className="output-range">Preview size <output>{settings.preview}%</output><input type="range" aria-label="Preview size" min={50} max={100} value={settings.preview} onChange={e=>change({...settings,preview:Number(e.target.value)})}/></label>
     <label className="output-range">Lower information panel <output>{settings.dock}%</output><input type="range" aria-label="Lower information panel" min={23} max={48} value={settings.dock} onChange={e=>change({...settings,dock:Number(e.target.value)})}/></label>
-    <small>Changing only the preview or panel size never changes PNG pixels. Changing the PNG format reframes the map; forecast graphics retain their original proportions.</small>
+    <small>Changing only the preview or panel size never changes PNG pixels. Changing the PNG format reframes the map; graphic layouts reflow to fill the selected frame.</small>
    </div>
    <footer><button type="button" onClick={()=>change(defaultSettings)}>Reset defaults</button><button type="button" disabled={exporting} onClick={()=>{dialog.current?.close();onExport();}}>Export PNG</button><button type="button" onClick={()=>dialog.current?.close()}>Done</button></footer>
   </dialog>

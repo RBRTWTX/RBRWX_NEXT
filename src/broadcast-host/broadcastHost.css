@@ -233,3 +233,49 @@
 .rbrwx-broadcast-workspace .content-browser__data{max-width:none;overflow-y:auto;max-height:100%}
 
 .rbrwx-broadcast-workspace .program-mirror-frame{container-type:inline-size}
+
+/* Operate at desktop UI size; no menus live in the scaled program image. */
+.rbrwx-broadcast-workspace .operator-launch-list{padding:12px;display:grid;gap:8px}
+.rbrwx-broadcast-workspace .operator-launch-list>button{background:#223448;color:#e5edf6;border:1px solid #42576c;min-height:42px;padding:10px 12px;text-align:left;display:flex;justify-content:space-between;align-items:center;font:600 13px Arial;cursor:pointer}
+.rbrwx-broadcast-workspace .operator-launch-list>button:hover{background:#304c68;border-color:#73a9d4}
+.rbrwx-broadcast-workspace .operator-launch-list>small{font:12px/1.5 Arial;color:#a9b9ca;overflow-wrap:anywhere}
+.rbrwx-broadcast-workspace .operator-control-dialog,.rbrwx-broadcast-workspace .operator-tools-dialog,.rbrwx-broadcast-workspace .studio-dialog{width:min(1040px,92vw);max-height:88vh}
+.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body{overflow:auto;min-height:0;display:block;padding:20px;max-height:60vh;font:14px/1.45 Arial}
+.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body button,.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body select,.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body input:not([type=checkbox]){min-height:34px;font-size:13px}
+.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body label,.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body small{font-size:13px}
+.rbrwx-broadcast-workspace .operator-control-dialog .operator-context-body .panel-heading{margin-top:12px}
+.rbrwx-broadcast-workspace .operator-tools-body{display:flex;flex-wrap:wrap;align-content:start;gap:12px}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>details,.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>button{min-width:0;width:auto}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>button,.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>details>summary{min-height:64px;width:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8px;gap:6px;background:#223448;border:1px solid #42576c;color:#ebf4ff;cursor:pointer}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar span{font:12px/1.2 Arial;white-space:normal}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-icon{width:25px;height:25px}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-submenu,.rbrwx-broadcast-workspace .operator-tools-body .onair-status-body{position:static;width:100%;max-height:none;box-shadow:none;padding:8px}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>details[open]{grid-column:1/-1}
+.rbrwx-broadcast-workspace .operator-tools-body details[open]>summary{background:#145778}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-submenu label,.rbrwx-broadcast-workspace .operator-tools-body .onair-status{font:13px Arial}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-submenu button{min-height:36px}
+.rbrwx-broadcast-workspace .studio-object-layout{display:grid;grid-template-columns:minmax(200px,1fr) minmax(260px,1.65fr);gap:20px}
+.rbrwx-broadcast-workspace .studio-object-list{display:grid;align-content:start;gap:5px;max-height:52vh;overflow:auto;padding-right:8px}
+.rbrwx-broadcast-workspace .studio-object-list button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
+.rbrwx-broadcast-workspace .studio-object-list button small{color:#aabacc}
+.rbrwx-broadcast-workspace .studio-dialog button[aria-pressed=true]{background:#175a78;border-color:#6aafd8}
+.rbrwx-broadcast-workspace .studio-fields{display:grid;align-content:start;gap:14px}
+.rbrwx-broadcast-workspace .studio-fields label,.rbrwx-broadcast-workspace .studio-fields details{display:grid;gap:7px;font:13px Arial;color:#dbe5ef}
+.rbrwx-broadcast-workspace .studio-fields details>label{margin-top:10px}
+.rbrwx-broadcast-workspace .studio-dialog input:not([type=range]),.rbrwx-broadcast-workspace .studio-dialog textarea,.rbrwx-broadcast-workspace .studio-dialog select{box-sizing:border-box;width:100%;background:#111c28;color:#edf4fb;min-height:38px;border:1px solid #4a6075;padding:8px;font:14px Arial}
+.rbrwx-broadcast-workspace .studio-geometry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rbrwx-broadcast-workspace .studio-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rbrwx-broadcast-workspace .studio-actions input{flex:1;min-width:160px}
+.rbrwx-broadcast-workspace .studio-add-grid,.rbrwx-broadcast-workspace .studio-icon-grid,.rbrwx-broadcast-workspace .studio-assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px;margin:10px 0}
+.rbrwx-broadcast-workspace .studio-add-grid button{min-height:68px}
+.rbrwx-broadcast-workspace .studio-icon-grid button{font-size:32px;min-height:58px}
+.rbrwx-broadcast-workspace .studio-assets button{display:grid;grid-template-rows:100px auto;gap:8px;min-width:0;overflow-wrap:anywhere}
+.rbrwx-broadcast-workspace .studio-assets button span{display:grid;place-items:center;min-width:0;overflow:hidden}
+.rbrwx-broadcast-workspace .studio-assets img{max-width:100%;max-height:100px;object-fit:contain}
+
+.rbrwx-broadcast-workspace .studio-live-preview{position:relative;width:100%;height:190px;overflow:hidden;background:#080d13;border:1px solid #42576c}
+.rbrwx-broadcast-workspace .studio-assets>p{grid-column:1/-1}
+
+.rbrwx-broadcast-workspace .studio-dialog .program-title-dialog-inner,.rbrwx-broadcast-workspace .operator-control-dialog .program-title-dialog-inner,.rbrwx-broadcast-workspace .operator-tools-dialog .program-title-dialog-inner{max-height:calc(88vh - 2px);overflow:hidden}
+.rbrwx-broadcast-workspace .studio-dialog .program-title-dialog-inner>header,.rbrwx-broadcast-workspace .studio-dialog .program-title-dialog-inner>nav,.rbrwx-broadcast-workspace .studio-dialog .program-title-dialog-inner>footer,.rbrwx-broadcast-workspace .operator-control-dialog .program-title-dialog-inner>header,.rbrwx-broadcast-workspace .operator-control-dialog .program-title-dialog-inner>nav,.rbrwx-broadcast-workspace .operator-control-dialog .program-title-dialog-inner>footer,.rbrwx-broadcast-workspace .operator-tools-dialog .program-title-dialog-inner>header,.rbrwx-broadcast-workspace .operator-tools-dialog .program-title-dialog-inner>nav,.rbrwx-broadcast-workspace .operator-tools-dialog .program-title-dialog-inner>footer{flex-shrink:0}

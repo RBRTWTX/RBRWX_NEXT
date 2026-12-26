@@ -1,3 +1,4 @@
+import {CANONICAL_FRAME,projectGraphicObjects,unprojectGraphicPatch,type GraphicFrame} from './responsiveLayout';
 import {FORECAST_LOCATIONS,validLocation,type ForecastLocation} from './locations';
 import {EditableText} from '../broadcast-graphics/EditableText';
 import {EditHistory} from '../broadcast-graphics/EditHistory';
@@ -36,7 +37,9 @@ interface SceneState {
   objects: ForecastGraphicObject[];
 }
 
+type StudioTab = "objects" | "add" | "assets" | "data";
 interface ForecastGraphicsModel {
+  editorTab:StudioTab|null;openEditor:(tab?:StudioTab)=>void;closeEditor:()=>void;
   location:ForecastLocation;setLocation:(location:ForecastLocation)=>void;
   history:(action:HistoryAction)=>void;
   active: boolean;
@@ -107,6 +110,7 @@ export function ForecastGraphicsProvider({
   const [locations,setLocations]=useSceneRecords<ForecastLocation>('forecast-locations',()=>({}));
   const location=locations[sceneId??'startup']??FORECAST_LOCATIONS[0];
   const setLocation=(next:ForecastLocation)=>{if(sceneId&&validLocation(next))setLocations(old=>({...old,[sceneId]:next}));};
+  const [editorTab,setEditorTab]=useState<StudioTab|null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [data, setData] = useState<ForecastGraphicsData | null>(null);
   const [status, setStatus] = useState<ForecastGraphicsModel['status']>('loading');
@@ -127,7 +131,7 @@ export function ForecastGraphicsProvider({
   }, [active, sceneId, template]);
 
   useEffect(() => {
-    setSelectedId(null);
+    setSelectedId(null);setEditorTab(null);
   }, [sceneId]);
 
   const loadData = useCallback(() => {
@@ -154,7 +158,7 @@ export function ForecastGraphicsProvider({
   const needsForecastData = active && template !== 'blank' && template !== 'need-to-know';
 
   useEffect(() => {
-    if (!active || template !== 'clock-temperature') return;
+    if (!active || (template !== 'clock-temperature'&&template!=='right-now')) return;
     const tick=()=>setClockMinute(Math.floor(Date.now()/60000));
     tick();
     const timer=window.setInterval(tick,15000);
@@ -278,7 +282,11 @@ export function ForecastGraphicsProvider({
     return () => window.removeEventListener('keydown', keydown);
   }, [active, deleteObject, selectedId]);
 
-  const renderObjects = useMemo<ForecastGraphicRenderObject[]>(() => objects.map(item => ({ ...item, displayText: item.autoKey==='location'&&!data?location.name:item.autoKey==='updated'&&!needsForecastData?'OPERATOR GRAPHIC':displayText(item, data) })), [data, objects,location.name,needsForecastData,clockMinute]);
+  const relevantData=template==='right-now'||template==='clock-temperature'?!!data?.observation:template==='hourly'||template==='planner'?!!data?.hourly.length:!!data?.periods.length;
+  const sceneStatus=status==='ready'&&needsForecastData&&!relevantData?'unavailable':status;
+  const sceneMessage=sceneStatus==='unavailable'&&status==='ready'?'Required NWS scene data unavailable':message;
+  const headerData=data&&(template==='hourly'||template==='planner')&&data.hourlyUpdatedAt?{...data,updatedAt:data.hourlyUpdatedAt}:data;
+  const renderObjects = useMemo<ForecastGraphicRenderObject[]>(() => objects.map(item => ({ ...item, displayText: item.textOverride!==undefined?item.textOverride:item.autoKey==='location'&&!data?location.name.toUpperCase():item.autoKey==='updated'?(!needsForecastData?'OPERATOR GRAPHIC':sceneStatus==='unavailable'?'DATA UNAVAILABLE':sceneStatus==='stale'?displayText(item,headerData)+' · STALE':(template==='right-now'||template==='clock-temperature')&&data?.observation?.time?displayText({...item,autoKey:'obs.time'},data):displayText(item,headerData)):displayText(item, data) })), [data, objects,location.name,needsForecastData,clockMinute,sceneStatus,template,headerData]);
   const snapshot = useMemo<ForecastGraphicsSnapshot>(() => ({
     active,
     sceneId: active ? sceneId : null,
@@ -288,9 +296,9 @@ export function ForecastGraphicsProvider({
   }), [active, renderObjects, sceneId, template, title]);
 
   const value = useMemo<ForecastGraphicsModel>(() => ({
-    location,setLocation,
+    location,setLocation,editorTab,openEditor:(tab="objects")=>setEditorTab(tab),closeEditor:()=>setEditorTab(null),
     history:action=>{if(sceneId&&template)history(sceneId,action,{template,objects:freshSceneObjects(template)});},
-    active, sceneId, title, template, data, status, message, objects, selectedId, snapshot, assets,
+    active, sceneId, title, template, data, status:sceneStatus, message:sceneMessage, objects, selectedId, snapshot, assets,
     select: setSelectedId,
     updateObject,
     deleteObject,
@@ -305,7 +313,7 @@ export function ForecastGraphicsProvider({
     showTitle,
     refreshData: loadData,
     refreshAssets,
-  }), [active, addAsset, addIcon, addShape, addText, assets, bringSelectedFront, data, deleteObject, duplicateSelected, loadData, message, objects, sceneId, selectedId, sendSelectedBack, snapshot, status, template, title, updateObject, resetScene, showTitle, refreshAssets, history,location]);
+  }), [active, addAsset, addIcon, addShape, addText, assets, bringSelectedFront, data, deleteObject, duplicateSelected, loadData, message, objects, sceneId, selectedId, sendSelectedBack, snapshot, status, template, title, updateObject, resetScene, showTitle, refreshAssets, history,location,editorTab,sceneStatus,sceneMessage]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -316,21 +324,27 @@ export function useForecastGraphics(): ForecastGraphicsModel {
   return value;
 }
 
-function useStageScale(ref: React.RefObject<HTMLDivElement | null>) {
-  const [box, setBox] = useState({ w: 1920, h: 1080 });
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const update = () => setBox({ w: Math.max(1, node.clientWidth), h: Math.max(1, node.clientHeight) });
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [ref]);
-  const scale = Math.max(.001, Math.min(box.w / 1920, box.h / 1080));
-  return { scale, left: (box.w - 1920 * scale) / 2, top: (box.h - 1080 * scale) / 2 };
+function useFrame(ref:React.RefObject<HTMLElement|null>,active:boolean,explicit?:GraphicFrame){
+ const [frame,setFrame]=useState<GraphicFrame>(CANONICAL_FRAME);
+ useLayoutEffect(()=>{const node=ref.current;if(!active||!node||explicit)return;const update=()=>{if(node.clientWidth&&node.clientHeight)setFrame({width:node.clientWidth,height:node.clientHeight});};update();const observer=new ResizeObserver(update);observer.observe(node);return()=>observer.disconnect();},[ref,active,explicit]);
+ return explicit??frame;
 }
 
+const roleCaps:Record<string,number>={headline:.074,subheadline:.043,day:.055,temperature:.27,condition:.055,metric:.038,body:.048,icon:.27};
+function fitTypography(node:HTMLElement,frame:GraphicFrame,items:ForecastGraphicRenderObject[]){
+ if(!node.clientWidth||!node.clientHeight)return;
+ const fonts=new Map<string,{el:HTMLElement,size:number}[]>();
+ for(const item of items){
+  const el=node.querySelector<HTMLElement>(`[data-object-id="${CSS.escape(item.id)}"] .forecast-object__text`);
+  if(!el||el.isContentEditable)continue;
+  el.style.alignContent='start';el.style.lineHeight='1.12';
+  let low=1,high=Math.max(2,Math.min(el.clientHeight*.96,(roleCaps[item.style]??.06)*Math.min(frame.width,frame.height)*(item.fontScale??1))),best=1;
+  for(let i=0;i<12;i++){const mid=(low+high)/2;el.style.fontSize=mid+'px';if(el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1){best=mid;low=mid;}else high=mid;}
+  const group=((/^(hour|day|planner|weekend)-\d+-/.test(item.id)?item.id.replace(/-\d+-/,'-'):item.id.startsWith('today-')||item.id.startsWith('tonight-')?item.id.replace(/^(today|tonight)-/,'period-'):item.id)+':'+(item.fontScale??1));
+  const set=fonts.get(group)??[];set.push({el,size:best});fonts.set(group,set);
+ }
+ for(const entries of fonts.values()){const size=Math.min(...entries.map(e=>e.size));for(const {el} of entries){el.style.fontSize=size+'px';el.style.alignContent='center';}}
+}
 function AssetImage({ relativePath }: { relativePath: string }) {
   const [src, setSrc] = useState(() => assetCache.get(relativePath) ?? '');
   useEffect(() => {
@@ -355,30 +369,27 @@ function ObjectBody({ item, value, editing, beginEdit, commit, cancelEdit }: {
   commit?: (value: string) => void;
   cancelEdit?: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{const node=ref.current?.querySelector<HTMLElement>('.forecast-object__text');if(!node||editing)return;const fit=()=>{node.style.removeProperty('font-size');node.style.alignContent='center';node.style.lineHeight='1.16';let size=parseFloat(getComputedStyle(node).fontSize)*(item.fontScale??1);node.style.fontSize=`${size}px`;for(let i=0;i<45&&(node.scrollHeight>node.clientHeight+1||node.scrollWidth>node.clientWidth+1);i++){size*=.94;node.style.fontSize=`${size}px`;}node.style.alignContent='center';};fit();const observer=new ResizeObserver(fit);observer.observe(node);return()=>observer.disconnect();},[value,item.w,item.h,item.style,item.fontScale,editing]);
   if (item.kind === 'asset' && item.assetPath) return <AssetImage relativePath={item.assetPath} />;
   if (item.kind === 'shape') return null;
 
-  return <div ref={ref} style={{width:'100%',height:'100%'}}><EditableText as="div" label={item.label} className="forecast-object__text" value={value} multiline={item.kind==='textbox'} edit={commit} onEditingChange={active=>{if(active)beginEdit?.();else cancelEdit?.();}} /></div>;
+  return <div style={{width:'100%',height:'100%'}}><EditableText as="div" label={item.label} className="forecast-object__text" value={value} multiline={item.kind==='textbox'} edit={commit} onEditingChange={active=>{if(active)beginEdit?.();else cancelEdit?.();}} /></div>;
 
 }
 
-function EditableObject({ item, scale }: { item: ForecastGraphicObject; scale: number }) {
+function EditableObject({ item, original, frame }: { item: ForecastGraphicRenderObject; original:ForecastGraphicObject; frame:GraphicFrame }) {
   const graphics = useForecastGraphics();
   const selected = graphics.selectedId === item.id;
-  const [controls,setControls]=useState(false);
   const [editing, setEditing] = useState(false);
   const cancelled = useRef(false);
-  const gesture = useRef<{ pointerId: number; mode: 'move' | 'scale'; startX: number; startY: number; start: ForecastGraphicObject } | null>(null);
-  const value = displayText(item, graphics.data);
+  const gesture = useRef<{ pointerId: number; mode: 'move' | 'scale'; startX: number; startY: number; start: ForecastGraphicObject; original:ForecastGraphicObject } | null>(null);
+  const value = item.displayText??item.text??"";
 
   const beginGesture = (event: PointerEvent<HTMLDivElement>, mode: 'move' | 'scale') => {
-    if (event.button !== 0 || editing || (event.target as HTMLElement).closest('.forecast-inline-controls')) return;
+    if (event.button !== 0 || editing) return;
     event.preventDefault();
     event.stopPropagation();
     graphics.select(item.id);
-    gesture.current = { pointerId: event.pointerId, mode, startX: event.clientX, startY: event.clientY, start: { ...item } };
+    gesture.current = { pointerId: event.pointerId, mode, startX: event.clientX, startY: event.clientY, start: { ...item },original:{...original} };
 
   };
 
@@ -387,20 +398,17 @@ function EditableObject({ item, scale }: { item: ForecastGraphicObject; scale: n
     if (!g || g.pointerId !== event.pointerId || Math.hypot(event.clientX-g.startX,event.clientY-g.startY)<3) return;
     if(!event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
-    const stage=event.currentTarget.closest('.operator-canvas-stage') as HTMLElement|null;
+    const stage=event.currentTarget.closest('.forecast-graphic-stage') as HTMLElement|null;
     const visualScale=stage?stage.getBoundingClientRect().width/stage.clientWidth:1;
-    const dx = (event.clientX - g.startX) / (scale*visualScale);
-    const dy = (event.clientY - g.startY) / (scale*visualScale);
+    const dx = (event.clientX - g.startX) / visualScale;
+    const dy = (event.clientY - g.startY) / visualScale;
     if (g.mode === 'move') {
-      graphics.updateObject(item.id, {
-        x: Math.max(0, Math.min(1920 - g.start.w * (g.start.scale ?? 1), g.start.x + dx)),
-        y: Math.max(0, Math.min(1080 - g.start.h * (g.start.scale ?? 1), g.start.y + dy)),
-      });
+      graphics.updateObject(item.id,unprojectGraphicPatch(g.original,g.start,{x:Math.max(0,Math.min(frame.width-g.start.w*(g.start.scale??1),g.start.x+dx)),y:Math.max(0,Math.min(frame.height-g.start.h*(g.start.scale??1),g.start.y+dy))},frame));
       return;
     }
     const startScale = g.start.scale ?? 1;
     const delta = Math.max(dx / Math.max(40, g.start.w), dy / Math.max(40, g.start.h));
-    const maxScale = Math.max(.18, Math.min(4, (1920 - g.start.x) / Math.max(24, g.start.w), (1080 - g.start.y) / Math.max(24, g.start.h)));
+    const maxScale = Math.max(.18, Math.min(4, (frame.width - g.start.x) / Math.max(24, g.start.w), (frame.height - g.start.y) / Math.max(24, g.start.h)));
     const nextScale = Math.max(.18, Math.min(maxScale, startScale * (1 + delta)));
     graphics.updateObject(item.id, { scale: nextScale });
   };
@@ -413,7 +421,7 @@ function EditableObject({ item, scale }: { item: ForecastGraphicObject; scale: n
 
   return <div
     className={`forecast-object forecast-object--${item.kind} forecast-style--${item.style}${selected ? ' forecast-object--selected' : ''}`}
-    onContextMenu={e=>{e.preventDefault();e.stopPropagation();setControls(v=>!v);}}
+    onContextMenu={e=>{e.preventDefault();e.stopPropagation();graphics.select(item.id);graphics.openEditor("objects");}}
     data-object-id={item.id}
     style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z, transform: `scale(${item.scale ?? 1})` }}
     onPointerDown={event => beginGesture(event, 'move')}
@@ -433,12 +441,6 @@ function EditableObject({ item, scale }: { item: ForecastGraphicObject; scale: n
         setEditing(false);
       }}
     />
-    {controls&&<div className="wx-inline-controls forecast-inline-controls" style={item.y>600?{top:'auto',bottom:0}:undefined} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape')setControls(false);}}>
-      <label>Text size<input aria-label={`${item.label} text size`} type="range" min="25" max="400" value={Math.round((item.fontScale??1)*100)} onChange={e=>graphics.updateObject(item.id,{fontScale:Number(e.target.value)/100})}/></label>
-      <label>Width<input aria-label={`${item.label} width`} type="range" min="40" max={Math.max(40,(1920-item.x)/(item.scale??1))} value={item.w} onChange={e=>graphics.updateObject(item.id,{w:Number(e.target.value)})}/></label>
-      <label>Height<input aria-label={`${item.label} height`} type="range" min="24" max={Math.max(24,(1080-item.y)/(item.scale??1))} value={item.h} onChange={e=>graphics.updateObject(item.id,{h:Number(e.target.value)})}/></label>
-      <EditHistory act={graphics.history}/><button onClick={()=>setControls(false)}>Done</button>
-    </div>}
     {selected && !editing && <div
       className="forecast-resize-handle"
       title="Drag to scale"
@@ -452,88 +454,60 @@ function EditableObject({ item, scale }: { item: ForecastGraphicObject; scale: n
 
 function StaticObject({ item }: { item: ForecastGraphicRenderObject }) {
   return <div
-    className={`forecast-object forecast-object--${item.kind} forecast-style--${item.style} forecast-object--static`}
+    className={`forecast-object forecast-object--${item.kind} forecast-style--${item.style} forecast-object--static`} data-object-id={item.id}
     style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z, transform: `scale(${item.scale ?? 1})` }}
   ><ObjectBody item={item} value={item.displayText ?? item.text ?? ''} editing={false} /></div>;
 }
 
 const BUILTIN_ICONS = ['☀', '☾', '☁', '☂', '⚡', '❄', '≋', '★', '▲', '●'];
 
-function AssetLibrary({ close }: { close: () => void }) {
-  const graphics = useForecastGraphics();
-  const [tab, setTab] = useState<'png' | 'svg'>('png');
-  useEffect(() => { graphics.refreshAssets(); }, [graphics.refreshAssets]);
-  const assets = graphics.assets.filter(asset => asset.kind === tab);
-  return <div className="forecast-asset-library">
-    <div className="forecast-asset-library__head">
-      <b>.PNG / .SVG LIBRARY</b>
-      <button type="button" onClick={close}>×</button>
-    </div>
-    <div className="forecast-asset-library__tabs">
-      <button type="button" aria-pressed={tab === 'png'} onClick={() => setTab('png')}>PNG</button>
-      <button type="button" aria-pressed={tab === 'svg'} onClick={() => setTab('svg')}>SVG</button>
-      <button type="button" onClick={graphics.refreshAssets}>REFRESH</button>
-    </div>
-    <div className="forecast-asset-library__grid">
-      {assets.length ? assets.map(asset => <button key={asset.path} type="button" className="forecast-asset-card" onClick={() => { graphics.addAsset(asset); close(); }} title={asset.name}>
-        <span><AssetImage relativePath={asset.path} /></span><b>{asset.name}</b>
-      </button>) : <p>No {tab.toUpperCase()} assets found in asset-library/{tab}.</p>}
-    </div>
-  </div>;
+function AssetLibrary(){
+ const g=useForecastGraphics(),[search,setSearch]=useState(''),[tab,setTab]=useState<'png'|'svg'>('png');
+ useEffect(()=>{g.refreshAssets();},[g.refreshAssets]);
+ const assets=g.assets.filter(a=>a.kind===tab&&a.name.toLowerCase().includes(search.toLowerCase()));
+ return <><div className="studio-actions"><button aria-pressed={tab==='png'} onClick={()=>setTab('png')}>PNG</button><button aria-pressed={tab==='svg'} onClick={()=>setTab('svg')}>SVG</button><input aria-label="Search assets" placeholder="Search assets…" value={search} onChange={e=>setSearch(e.target.value)}/><button onClick={g.refreshAssets}>Refresh assets</button></div><div className="studio-assets">{assets.map(a=><button key={a.path} onClick={()=>{g.addAsset(a);g.openEditor('objects');}} title={a.name}><span><AssetImage relativePath={a.path}/></span>{a.name}</button>)}{!assets.length&&<p>No matching {tab.toUpperCase()} assets in asset-library/{tab}.</p>}</div></>;
 }
-
-function AddMenu() {
-  const graphics = useForecastGraphics();
-  const [open, setOpen] = useState(false);
-  const [icons, setIcons] = useState(false);
-  const [assets, setAssets] = useState(false);
-  return <>
-    <div className="forecast-add-menu">
-      <button className="forecast-add-menu__trigger" type="button" aria-expanded={open} onClick={() => { setOpen(value => !value); setIcons(false); }}>+ ADD</button>
-      {open && <div className="forecast-add-menu__panel">
-        <button type="button" onClick={() => { graphics.addText(false); setOpen(false); }}>TEXT</button>
-        <button type="button" onClick={() => { graphics.addText(true); setOpen(false); }}>TEXT BOX</button>
-        <button type="button" onClick={() => setIcons(value => !value)}>ICON</button>
-        <button type="button" onClick={() => { graphics.addShape(false); setOpen(false); }}>PANEL</button>
-        <button type="button" onClick={() => { graphics.addShape(true); setOpen(false); }}>CIRCLE</button>
-        <button type="button" onClick={() => { setAssets(true); setOpen(false); }}>.PNG / .SVG LIBRARY</button>
-        {icons && <div className="forecast-add-menu__icons">
-          {BUILTIN_ICONS.map(value => <button key={value} type="button" onClick={() => { graphics.addIcon(value); setOpen(false); setIcons(false); }}>{value}</button>)}
-        </div>}
-      </div>}
-    </div>
-    {assets && <AssetLibrary close={() => setAssets(false)} />}
-  </>;
+function StudioPreview({snapshot,frame}:{snapshot:ForecastGraphicsSnapshot;frame:GraphicFrame}){
+ const ref=useRef<HTMLDivElement>(null),[size,setSize]=useState({width:1,height:1});
+ useLayoutEffect(()=>{const n=ref.current;if(!n)return;const update=()=>setSize({width:n.clientWidth,height:n.clientHeight});update();const observer=new ResizeObserver(update);observer.observe(n);return()=>observer.disconnect();},[]);
+ const scale=Math.min(size.width/frame.width,size.height/frame.height);
+ return <div ref={ref} className="studio-live-preview" aria-label="Live graphic preview"><div style={{position:'absolute',width:frame.width,height:frame.height,left:(size.width-frame.width*scale)/2,top:(size.height-frame.height*scale)/2,transform:`scale(${scale})`,transformOrigin:'top left'}}><ForecastGraphicSnapshotStage snapshot={snapshot} frame={frame}/></div></div>;
 }
-
-const legacyHeaderIds=new Set(["header-panel","header-accent","header-title","header-location","header-updated"]);
-export function ForecastGraphicEditorStage({programTitle=false}:{programTitle?:boolean}={}) {
-  const graphics = useForecastGraphics();
-  const ref = useRef<HTMLDivElement>(null);
-  const layout = useStageScale(ref);
-  if (!graphics.active) return null;
-  return <section ref={ref} className={`forecast-graphic-stage forecast-graphic-stage--editor${programTitle?" forecast-graphic-stage--program-title":""}`} aria-label={`${graphics.title} graphic editor`} onPointerDown={event => { if (event.target === event.currentTarget) graphics.select(null); }}>
-    <div className="forecast-graphic-design" style={{ left: layout.left, top: layout.top, transform: `scale(${layout.scale})` }} onPointerDown={event => { if (event.target === event.currentTarget) graphics.select(null); }}>
-      <div className="forecast-graphic-background" />
-      {graphics.objects.filter(item=>!programTitle||!legacyHeaderIds.has(item.id)).sort((a, b) => a.z - b.z).map(item => <EditableObject key={`${graphics.sceneId}:${item.id}`} item={item} scale={layout.scale} />)}
-    </div>
-    <AddMenu />
-
-  </section>;
+export function ForecastStudioButton({frame=CANONICAL_FRAME}:{frame?:GraphicFrame}){
+ const g=useForecastGraphics(),ref=useRef<HTMLDialogElement>(null),[search,setSearch]=useState('');
+ useLayoutEffect(()=>{const d=ref.current;if(g.active&&g.editorTab&&d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[g.active,!!g.editorTab]);
+ if(!g.active||!g.template)return null;
+ const selected=g.objects.find(o=>o.id===g.selectedId),item=selected?projectGraphicObjects([selected],g.template,frame)[0]:null;
+ const value=g.snapshot.objects.find(o=>o.id===selected?.id)?.displayText??'';
+ const patch=(p:Partial<ForecastGraphicObject>)=>{if(selected&&item)g.updateObject(selected.id,unprojectGraphicPatch(selected,item,p,frame));};
+ const go=(action:()=>void)=>{action();g.openEditor('objects');};
+ return <><button className="program-title-launch" aria-haspopup="dialog" onClick={()=>g.openEditor()}>GRAPHIC STUDIO</button>
+ {g.editorTab&&<dialog ref={ref} className="program-title-dialog studio-dialog" aria-label="Graphic studio" onCancel={e=>{e.preventDefault();g.closeEditor();}} onClick={e=>{if(e.target===e.currentTarget)g.closeEditor();}}>
+ <div className="program-title-dialog-inner"><header><div><h2>Graphic studio</h2><small>{g.title} · {frame.width} × {frame.height}</small></div><button aria-label="Close graphic studio" onClick={g.closeEditor}>×</button></header>
+ <nav>{([['objects','Objects & text'],['add','Add elements'],['assets','Asset library'],['data','Location & data']] as const).map(([id,label])=><button key={id} aria-pressed={g.editorTab===id} onClick={()=>g.openEditor(id)}>{label}</button>)}</nav>
+ <div className="program-title-dialog-body">
+ {g.editorTab==='objects'&&<div className="studio-object-layout"><div className="studio-object-list"><input aria-label="Find graphic object" placeholder="Find an object…" value={search} onChange={e=>setSearch(e.target.value)}/>{g.objects.filter(o=>o.label.toLowerCase().includes(search.toLowerCase())).map(o=><button key={o.id} aria-pressed={o.id===g.selectedId} onClick={()=>g.select(o.id)}>{o.label}<small>{o.kind}</small></button>)}{!g.objects.length&&<p>Blank canvas — add an element to begin.</p>}</div>
+ <div className="studio-fields"><StudioPreview snapshot={g.snapshot} frame={frame}/>{item&&selected?<><h3>{item.label}</h3>{(item.kind==='text'||item.kind==='textbox'||item.kind==='icon')&&<><label>Text<textarea aria-label="Graphic object text" rows={3} value={value} onChange={e=>patch(selected.autoKey?{textOverride:e.target.value}:{text:e.target.value})}/></label>{selected.autoKey&&<button onClick={()=>patch({textOverride:undefined})}>Restore automatic text</button>}<label>Text scale<input type="range" min=".25" max="4" step=".05" value={item.fontScale??1} onChange={e=>patch({fontScale:Number(e.target.value)})}/></label></>}
+ <div className="studio-geometry">{(['x','y','w','h'] as const).map(k=><label key={k}>{({x:'X position',y:'Y position',w:'Width',h:'Height'})[k]}<input type="number" aria-label={'Graphic '+k} min={k==='w'||k==='h'?1:0} max={k==='x'||k==='w'?frame.width:frame.height} value={Math.round(item[k])} onChange={e=>patch({[k]:Number(e.target.value)})}/></label>)}</div>
+ <div className="studio-actions"><button onClick={g.bringSelectedFront}>Bring forward</button><button onClick={g.sendSelectedBack}>Send back</button><button onClick={g.duplicateSelected}>Duplicate</button><button onClick={()=>g.deleteObject(selected.id)}>Delete</button></div></>:<p>Select an object in the list or right-click it in the preview to edit.</p>}<EditHistory act={g.history}/></div></div>}
+ {g.editorTab==='add'&&<><div className="studio-add-grid"><button onClick={()=>go(()=>g.addText())}>Text</button><button onClick={()=>go(()=>g.addText(true))}>Text box</button><button onClick={()=>go(()=>g.addShape())}>Panel</button><button onClick={()=>go(()=>g.addShape(true))}>Circle</button><button onClick={()=>go(()=>g.showTitle())}>Scene header</button><button onClick={()=>g.openEditor('assets')}>PNG / SVG library</button></div><h3>Symbols</h3><div className="studio-icon-grid">{BUILTIN_ICONS.map(icon=><button key={icon} onClick={()=>go(()=>g.addIcon(icon))}>{icon}</button>)}</div></>}
+ {g.editorTab==='assets'&&<AssetLibrary/>}
+ {g.editorTab==='data'&&<div className="studio-fields"><p role="status">{g.message}</p><ForecastLocationControls expanded/><div className="studio-actions"><button onClick={g.refreshData}>Refresh weather data</button><button onClick={()=>{if(window.confirm('Reset all edits for this graphic scene?'))g.resetScene();}}>Reset this scene</button></div></div>}
+ </div><footer><small>Changes apply live. Controls never appear in PNG or program output.</small><button onClick={g.closeEditor}>Done</button></footer></div></dialog>}</>;
 }
-
-export function ForecastGraphicSnapshotStage({ snapshot }: { snapshot: ForecastGraphicsSnapshot }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const layout = useStageScale(ref);
-  if (!snapshot.active) return null;
-  return <section ref={ref} className="forecast-graphic-stage forecast-graphic-stage--snapshot" aria-label={snapshot.title}>
-    <div className="forecast-graphic-design" style={{ left: layout.left, top: layout.top, transform: `scale(${layout.scale})` }}>
-      <div className="forecast-graphic-background" />
-      {snapshot.objects.slice().sort((a, b) => a.z - b.z).map(item => <StaticObject key={item.id} item={item} />)}
-    </div>
-  </section>;
+export function ForecastGraphicEditorStage({frame:explicit}:{frame?:GraphicFrame}={}){
+ const g=useForecastGraphics(),ref=useRef<HTMLElement>(null),frame=useFrame(ref,g.active,explicit);
+ const items=useMemo(()=>g.template?projectGraphicObjects(g.snapshot.objects,g.template,frame):[],[g.snapshot,frame.width,frame.height]);
+ useLayoutEffect(()=>{const node=ref.current;if(!node)return;const fit=()=>fitTypography(node,frame,items);fit();const observer=new ResizeObserver(fit);observer.observe(node);return()=>observer.disconnect();},[items,frame.width,frame.height]);
+ if(!g.active)return null;
+ return <section ref={ref} className="forecast-graphic-stage forecast-graphic-stage--editor" aria-label={g.title+' graphic editor'}><div className="forecast-graphic-design" onPointerDown={e=>{if(e.target===e.currentTarget)g.select(null);}}><div className="forecast-graphic-background"/>{items.slice().sort((a,b)=>a.z-b.z).map(item=><EditableObject key={g.sceneId+':'+item.id} item={item} original={g.objects.find(o=>o.id===item.id)!} frame={frame}/>)}</div></section>;
 }
-
+export function ForecastGraphicSnapshotStage({snapshot,frame:explicit}:{snapshot:ForecastGraphicsSnapshot;frame?:GraphicFrame}){
+ const ref=useRef<HTMLElement>(null),frame=useFrame(ref,snapshot.active,explicit),items=useMemo(()=>snapshot.template?projectGraphicObjects(snapshot.objects,snapshot.template,frame):[],[snapshot,frame.width,frame.height]);
+ useLayoutEffect(()=>{const node=ref.current;if(!node)return;const fit=()=>fitTypography(node,frame,items);fit();const observer=new ResizeObserver(fit);observer.observe(node);return()=>observer.disconnect();},[items,frame.width,frame.height]);
+ if(!snapshot.active)return null;
+ return <section ref={ref} className="forecast-graphic-stage forecast-graphic-stage--snapshot" aria-label={snapshot.title}><div className="forecast-graphic-design"><div className="forecast-graphic-background"/>{items.slice().sort((a,b)=>a.z-b.z).map(item=><StaticObject key={item.id} item={item}/>)}</div></section>;
+}
 export function ForecastGraphicProperties() {
   const graphics = useForecastGraphics();
   if (!graphics.active) return null;
@@ -564,12 +538,12 @@ export function ForecastGraphicTools() {
   </section>;
 }
 
-export function ForecastGraphicObjectList({programTitle=false}:{programTitle?:boolean}={}) {
+export function ForecastGraphicObjectList() {
   const graphics = useForecastGraphics();
   if (!graphics.active) return null;
   return <>
     <div className="operator-object-list__row"><span>Scene</span><b>{graphics.title}</b></div>
-    {graphics.objects.filter(item=>!programTitle||!legacyHeaderIds.has(item.id)).sort((a, b) => b.z - a.z).map(item => <button
+    {graphics.objects.slice().sort((a, b) => b.z - a.z).map(item => <button
       key={item.id}
       type="button"
       className={`forecast-object-list__row${graphics.selectedId === item.id ? ' forecast-object-list__row--selected' : ''}`}
@@ -580,9 +554,9 @@ export function ForecastGraphicObjectList({programTitle=false}:{programTitle?:bo
   </>;
 }
 
-export function ForecastLocationControls(){
+export function ForecastLocationControls({expanded=false}:{expanded?:boolean}={}){
  const g=useForecastGraphics();const [custom,setCustom]=useState(g.location);
  useEffect(()=>setCustom(g.location),[g.location]);
  if(!g.active)return null;
- return <details><summary>Forecast location: {g.location.name}</summary><label>Community<select aria-label="Forecast community" value={FORECAST_LOCATIONS.findIndex(p=>p.lat===g.location.lat&&p.lon===g.location.lon)} onChange={e=>{const p=FORECAST_LOCATIONS[Number(e.target.value)];if(p)g.setLocation(p);}}><option value="-1">Custom coordinates</option>{FORECAST_LOCATIONS.map((p,i)=><option key={p.name} value={i}>{p.name}</option>)}</select></label><label>Name<input maxLength={80} value={custom.name} onChange={e=>setCustom({...custom,name:e.target.value})}/></label><label>Latitude<input type="number" min="-90" max="90" step=".0001" value={custom.lat} onChange={e=>setCustom({...custom,lat:Number(e.target.value)})}/></label><label>Longitude<input type="number" min="-180" max="180" step=".0001" value={custom.lon} onChange={e=>setCustom({...custom,lon:Number(e.target.value)})}/></label><button disabled={!validLocation(custom)} onClick={()=>g.setLocation(custom)}>Apply location</button></details>;
+ return <details open={expanded||undefined}><summary>Forecast location: {g.location.name}</summary><label>Community<select aria-label="Forecast community" value={FORECAST_LOCATIONS.findIndex(p=>p.lat===g.location.lat&&p.lon===g.location.lon)} onChange={e=>{const p=FORECAST_LOCATIONS[Number(e.target.value)];if(p)g.setLocation(p);}}><option value="-1">Custom coordinates</option>{FORECAST_LOCATIONS.map((p,i)=><option key={p.name} value={i}>{p.name}</option>)}</select></label><label>Name<input maxLength={80} value={custom.name} onChange={e=>setCustom({...custom,name:e.target.value})}/></label><label>Latitude<input type="number" min="-90" max="90" step=".0001" value={custom.lat} onChange={e=>setCustom({...custom,lat:Number(e.target.value)})}/></label><label>Longitude<input type="number" min="-180" max="180" step=".0001" value={custom.lon} onChange={e=>setCustom({...custom,lon:Number(e.target.value)})}/></label><button disabled={!validLocation(custom)} onClick={()=>g.setLocation(custom)}>Apply location</button></details>;
 }

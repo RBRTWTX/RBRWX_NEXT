@@ -36,7 +36,8 @@
     "render:test": "node scripts/render/run.mjs",
     "release:windows": "node scripts/release/windows.mjs",
     "editor:test": "node scripts/render/editor.mjs",
-    "output:test": "node scripts/render/output.mjs"
+    "output:test": "node scripts/render/output.mjs",
+    "graphic-layout:test": "node scripts/render/graphic-layout.mjs"
   },
   "dependencies": {
     "@azohra/meteo.grib": "0.1.4",

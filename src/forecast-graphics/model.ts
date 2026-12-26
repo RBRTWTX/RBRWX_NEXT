@@ -86,6 +86,7 @@ export interface CurrentObservation {
   windDirection: string;
   description: string;
   time: string | null;
+  stationId?:string;
 }
 
 export interface ForecastGraphicsData {
@@ -95,6 +96,7 @@ export interface ForecastGraphicsData {
   hourly: NwsHourlyPeriod[];
   observation: CurrentObservation | null;
   updatedAt: number;
+  dailyUpdatedAt?:number|null;hourlyUpdatedAt?:number|null;
 }
 
 export interface GraphicAssetEntry {
@@ -243,7 +245,7 @@ function sevenDay(): ForecastGraphicObject[] {
 
 function planner(): ForecastGraphicObject[] {
   const out = [...commonHeader('PLANNER')];
-  const labels = ['MORNING', 'MIDDAY', 'EVENING', 'LATE'];
+  const labels = ['NEXT HOUR', '+3 HOURS', '+6 HOURS', '+9 HOURS'];
   for (let i = 0; i < 4; i++) {
     const x = 105 + i * 440;
     out.push(panel(`planner-${i}-panel`, `${labels[i]} panel`, x, 270, 405, 655, 1));
@@ -336,7 +338,8 @@ export function weatherSymbol(description: string | null | undefined): string {
   if (/rain|shower|drizzle/.test(value)) return '☂';
   if (/fog|mist|haze|smoke/.test(value)) return '≋';
   if (/cloud|overcast/.test(value)) return '☁';
-  if (/night|clear/.test(value)) return '☾';
+  if (/night|mostly clear/.test(value)) return '☾';
+  if (!value || /unavailable|not reported/.test(value)) return '';
   return '☀';
 }
 
@@ -397,7 +400,7 @@ function weekendSummaries(data: ForecastGraphicsData | null): DailySummary[] {
   const days = dailySummaries(data);
   const weekend = days.filter(day => day.name === 'SAT' || day.name === 'SUN');
   if (weekend.length >= 2) return weekend.slice(0, 2);
-  return days.slice(-2);
+  return weekend;
 }
 
 function hourlyForPlanner(data: ForecastGraphicsData | null, index: number): NwsHourlyPeriod | null {
@@ -433,20 +436,21 @@ export function resolveAutoText(autoKey: string | undefined, data: ForecastGraph
     const observed=Date.parse(obs?.time??'');
     if (!Number.isFinite(observed)||now-observed>90*60000||observed>now+5*60000) return 'OBS UNAVAILABLE';
     if (field==='temperature') return asDegrees(obs?.temperatureF);
-    if (field==='condition') return (obs?.description||'OBS UNAVAILABLE').toUpperCase();
+    if (field==='condition') return (obs?.description||'CONDITION NOT REPORTED').toUpperCase();
     if (field==='observed') return `OBS ${shortTime(obs?.time,zone)}`.toUpperCase();
     return '—';
   }
 
   if (autoKey.startsWith('obs.')) {
-    const observation = data?.observation;
+    const candidate=data?.observation;const observed=Date.parse(candidate?.time??'');
+    const observation=Number.isFinite(observed)&&now-observed<=90*60000&&observed<=now+5*60000?candidate:null;
     const field = autoKey.slice(4);
     if (field === 'temperature') return asDegrees(observation?.temperatureF);
     if (field === 'humidity') return percent(observation?.humidity);
-    if (field === 'condition') return (observation?.description || 'OBSERVATION UNAVAILABLE').toUpperCase();
-    if (field === 'icon') return observation?.description ? weatherSymbol(observation.description) : '—';
+    if (field === 'condition') return (observation?.description || (observation?'CONDITION NOT REPORTED':'OBSERVATION UNAVAILABLE')).toUpperCase();
+    if (field === 'icon') return observation?.description ? weatherSymbol(observation.description) : '';
     if (field === 'wind') return observation?.windMph === null || observation?.windMph === undefined ? '—' : `${observation.windDirection} ${Math.round(observation.windMph)} MPH`.trim().toUpperCase();
-    if (field === 'time') return observation?.time ? `OBS ${shortTime(observation.time,data?.timeZone)}` : 'OBS —';
+    if (field === 'time') return observation?.time ? `OBS ${shortTime(observation.time,data?.timeZone)}${observation.stationId?' · '+observation.stationId:''}` : 'OBS —';
   }
 
   for (const which of ['today', 'tonight'] as const) {

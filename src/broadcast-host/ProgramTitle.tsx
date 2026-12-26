@@ -14,7 +14,6 @@ import {useSynoptic} from '../synoptic/Scene';
 import {PRODUCTS} from '../synoptic/model';
 import {gridWeatherKey} from '../synoptic/titleKeys';
 import {useForecastGraphics} from './ForecastGraphicsHost';
-import {freshSceneObjects} from '../forecast-graphics/model';
 import {RBRWX_SCENE_CATALOG} from './sceneCatalog';
 import './programTitle.css';
 
@@ -24,7 +23,7 @@ interface Presentation {title:string;time?:string;subtitle?:string;weatherKeyId?
 const defaultGlobal=():GlobalTitle=>({appearance:{design:'broadcast'},box:{x:3,y:3,width:94,fontScale:1}});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
 const normalizeBox=(box:Box):Box=>{const width=clamp(box.width,35,98);return {width,x:clamp(box.x,0,100-width),y:clamp(box.y,0,70),fontScale:clamp(box.fontScale??1,.65,1.5)};};
-const titleOptions=RBRWX_SCENE_CATALOG.map(({id,title})=>({id,title}));
+const titleOptions=RBRWX_SCENE_CATALOG.filter(scene=>!scene.contentKey?.startsWith("graphic.")).map(({id,title})=>({id,title}));
 type Tab='text'|'titles'|'weather'|'appearance';
 interface Model {
  sceneId:string; sceneTitle:string; presentation:Presentation;content:TitleContent;global:GlobalTitle;keys:readonly WeatherKey[];
@@ -53,14 +52,7 @@ export function ProgramTitleHost({children}:{children:ReactNode}){
  const sceneTitle=programScene?.title??'Broadcast Map';
  let presentation:Presentation={title:graphics.scene?.title??sceneTitle,time:graphics.scene?.time,subtitle:graphics.scene?.subtitle??'RBRWX NEXT',weatherKeyId:graphics.scene?.weatherKeyId,legendUrl:graphics.scene?.legendUrl,legendTitle:graphics.scene?.legendTitle};
  let legacy:TitleContent={title:graphics.copy.manual?graphics.copy.title:undefined,keySelection:graphics.copy.keySelection};
- if(forecast.active){
-   const header=forecast.snapshot.objects.find(o=>o.id==='header-title'),location=forecast.snapshot.objects.find(o=>o.id==='header-location'),updated=forecast.snapshot.objects.find(o=>o.id==='header-updated');
-   const operatorGraphic=forecast.template==='blank'||forecast.template==='need-to-know';
-   const time=operatorGraphic?'OPERATOR GRAPHIC':forecast.status==='unavailable'?'FORECAST UNAVAILABLE':forecast.status==='stale'&&updated?.displayText?updated.displayText+' · STALE':updated?.displayText??'FORECAST UPDATING';
-   presentation={title:sceneTitle,time,subtitle:location?.displayText??(forecast.template==='blank'?'CUSTOM GRAPHIC':undefined)};
-   const originalHeader=forecast.template?freshSceneObjects(forecast.template).find(o=>o.id==='header-title'):undefined;
-   legacy={title:header?.textOverride??(header?.text!==originalHeader?.text?header?.text:undefined),time:updated?.textOverride,subtitle:location?.textOverride,keySelection:graphics.copy.keySelection};
- }else if(synoptic.active){
+ if(!forecast.active&&synoptic.active){
    const result=SynopticPresentation(synoptic.snapshot);
    if(result){presentation=result.presentation;legacy=result.legacy;}
  }
@@ -68,6 +60,7 @@ export function ProgramTitleHost({children}:{children:ReactNode}){
  const [globals,setGlobals,globalHistory]=useSceneRecords<GlobalTitle>('program-title-global',()=>({}));
  const content=contents[sceneId]??legacy, raw=globals.program??defaultGlobal(),global={...raw,box:normalizeBox(raw.box??defaultGlobal().box)};
  const [opened,setOpened]=useState(false),[tab,setTab]=useState<Tab>('text');
+ useEffect(()=>{if(forecast.active)setOpened(false);},[forecast.active]);
  // Data/renderer changes do not alter the operator's title overrides.
  const edit=(patch:Partial<TitleContent>)=>setContents(old=>({...old,[sceneId]:{...content,...old[sceneId],...patch}}));
  const resetText=()=>edit({title:undefined,time:undefined,subtitle:undefined});
@@ -76,9 +69,9 @@ export function ProgramTitleHost({children}:{children:ReactNode}){
  return <Context.Provider value={{sceneId,sceneTitle,presentation,content,global,keys:graphics.extraKeys,edit,resetText,refresh,
     history:action=>history(sceneId,action,legacy),editGlobal,resetGlobal:()=>setGlobals(old=>({...old,program:defaultGlobal()})),
     historyGlobal:action=>globalHistory('program',action,defaultGlobal()),
-    opened,tab,setTab,open:(next='text')=>{setTab(next);setOpened(true);},close:()=>setOpened(false)}}>
+    opened,tab,setTab,open:(next='text')=>{if(forecast.active){forecast.openEditor('objects');return;}setTab(next);setOpened(true);},close:()=>setOpened(false)}}>
    {children}
-   {opened&&<ProgramTitleDialog/>}
+   {opened&&!forecast.active&&<ProgramTitleDialog/>}
  </Context.Provider>;
 }
 function RemoteKey({url,label}:{url:string;label:string}){const[failed,setFailed]=useState(false);useEffect(()=>setFailed(false),[url]);return <div className="wx-service-key"><span>{label}</span>{failed?<b>Key unavailable</b>:<img src={url} alt={label} onError={()=>setFailed(true)}/>}</div>;}
@@ -96,14 +89,15 @@ function TitlePresentation({editable=false}:{editable?:boolean}){
  legend={selection==='auto'&&!key?(p.legend?.length?p.legend.map(item=><span key={item.label}><i style={{background:item.color}}/>{v.legendLabels?.[item.label]??item.label}</span>):p.legendUrl?<RemoteKey url={p.legendUrl} label={p.legendTitle??'Weather key'}/>:undefined):undefined}/>;
 }
 export function ProgramTitleOverlay(){
- const c=useProgramTitle();
+ const c=useProgramTitle(),forecast=useForecastGraphics();
+ if(forecast.active)return null;
  return <div className="program-title-layer" data-title-visible="true" data-scene={c.sceneId}>
    <ResizeBox className="broadcast-title-frame" label="program title" box={c.global.box} edit={box=>c.editGlobal({box})} onOpenSettings={()=>c.open()} textOnly={c.global.appearance.textSizing}>
      <TitlePresentation editable/>
    </ResizeBox>
  </div>;
 }
-export function ProgramTitleButton(){const c=useProgramTitle();return <button className="program-title-launch" type="button" onClick={()=>c.open()} aria-haspopup="dialog" title="Edit the program-wide title and weather keys">TITLE KEY</button>;}
+export function ProgramTitleButton(){const c=useProgramTitle(),forecast=useForecastGraphics();if(forecast.active)return null;return <button className="program-title-launch" type="button" onClick={()=>c.open()} aria-haspopup="dialog" title="Edit the program-wide title and weather keys">TITLE KEY</button>;}
 const tabs:readonly {id:Tab;name:string}[]=[{id:'text',name:'Text'},{id:'titles',name:'Title library'},{id:'weather',name:'Weather key library'},{id:'appearance',name:'Appearance & position'}];
 function ProgramTitleDialog(){
  const c=useProgramTitle(),ref=useRef<HTMLDialogElement>(null);
@@ -121,13 +115,13 @@ function ProgramTitleDialog(){
       <label>Subtitle <input aria-label="Title subtitle" value={v.subtitle??p.subtitle??''} onChange={e=>c.edit({subtitle:e.target.value})}/></label>
       <button type="button" onClick={c.resetText}>Restore automatic text</button>
       <EditHistory act={c.history}/>
-      <small>Text and weather-key choices are saved for this scene. The style and position are shared by every scene.</small>
+      <small>Text and weather-key choices are saved for this scene. The style and position are shared by every map scene.</small>
     </div>}
     {c.tab==='titles'&&<TitleLibrary expanded options={titleOptions} active={v.title} choose={title=>c.edit({title:title??undefined})}/>}
     {c.tab==='weather'&&<><KeysMenu expanded selection={v.keySelection??'auto'} weatherKeyId={p.weatherKeyId} extraKeys={c.keys} autoName={p.legend?.length?'Live product categories':p.legendTitle} disabled={false} choose={keySelection=>c.edit({keySelection})}/>
       {(v.keySelection??'auto')==='auto'&&!!p.legend?.length&&<div className="program-title-fields"><h3>Category labels</h3>{p.legend.map(item=><label key={item.label}>{item.label}<input aria-label={'Key '+item.label} value={v.legendLabels?.[item.label]??item.label} onChange={e=>c.edit({legendLabels:{...v.legendLabels,[item.label]:e.target.value}})}/></label>)}</div>}</>}
     {c.tab==='appearance'&&<div className="program-title-appearance"><BarLibrary expanded scope="program" value={{title:g.appearance}} targets={['title']} onChange={styles=>c.editGlobal({appearance:styles.title??{design:'broadcast'}})}/>
-      <div className="program-title-fields"><h3>Position and size · all scenes</h3>
+      <div className="program-title-fields"><h3>Position and size · all map scenes</h3>
        {(['x','y','width','fontScale'] as const).map(key=><label key={key}>{({x:'Horizontal position',y:'Vertical position',width:'Width',fontScale:'Text size'})[key]} <span className="program-title-slider"><input type="range" min={key==='fontScale'?.65:key==='width'?35:0} max={key==='fontScale'?1.5:key==='width'?98:key==='x'?100-g.box.width:70} step={key==='fontScale'?.05:.5} aria-label={'Title '+key} value={g.box[key]??1} onChange={e=>c.editGlobal({box:{...g.box,[key]:Number(e.target.value)}})}/><output>{key==='fontScale'?Math.round((g.box.fontScale??1)*100):g.box[key]}%</output></span></label>)}
        <button type="button" onClick={c.resetGlobal}>Reset shared style and position</button><EditHistory act={c.historyGlobal}/>
       </div></div>}

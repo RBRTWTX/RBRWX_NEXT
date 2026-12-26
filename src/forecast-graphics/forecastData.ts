@@ -93,8 +93,8 @@ async function loadObservation(stationsUrl: string | undefined, signal?: AbortSi
   if (!stationsUrl) return null;
   try {
     const stations = await getJson<{ features?: Array<{ id?: string; properties?: { stationIdentifier?: string } }> }>(stationsUrl, signal);
-    const stationUrl = stations.features?.find(feature => typeof feature.id === 'string')?.id;
-    if (!stationUrl) return null;
+    const nearest=stations.features?.filter(feature=>typeof feature.id==='string').slice(0,4)??[];
+    const reports=await Promise.allSettled(nearest.map(async station=>{const stationUrl=station.id!;
     const latest = await getJson<{ properties?: Record<string, unknown> }>(`${stationUrl}/observations/latest`, signal);
     const p = latest.properties ?? {};
     const time=Date.parse(String(p.timestamp??''));
@@ -112,8 +112,11 @@ async function loadObservation(stationsUrl: string | undefined, signal?: AbortSi
           })()
         : '',
       description: typeof p.textDescription === 'string' ? p.textDescription : '',
-      time: typeof p.timestamp === 'string' ? p.timestamp : null,
-    };
+      time: typeof p.timestamp === 'string' ? p.timestamp : null,stationId:station.properties?.stationIdentifier,
+    } satisfies CurrentObservation;
+    }));
+    const valid=reports.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+    return valid.find(r=>r.temperatureF!==null&&r.description.trim()&&r.humidity!==null&&r.windMph!==null)??valid.find(r=>r.temperatureF!==null)??valid[0]??null;
   } catch {
     return null;
   }
@@ -125,22 +128,25 @@ export async function loadForecastGraphicsData(signal?: AbortSignal,location:For
   const properties = point.properties ?? {};
   if (!properties.forecast || !properties.forecastHourly) throw new Error('NWS point metadata did not provide forecast endpoints.');
 
-  const [forecastResponse, hourlyResponse, observation] = await Promise.all([
+  const [forecastResponse, hourlyResponse, observation] = await Promise.allSettled([
     getJson<{ properties?: { periods?: unknown; updateTime?:string; generatedAt?:string } }>(properties.forecast, signal),
     getJson<{ properties?: { periods?: unknown; updateTime?:string; generatedAt?:string } }>(properties.forecastHourly, signal),
     loadObservation(properties.observationStations, signal),
   ]);
 
-  const periods = parsePeriods(forecastResponse.properties?.periods);
-  const hourly = parseHourly(hourlyResponse.properties?.periods);
-  if (!periods.length || !hourly.length) throw new Error('NWS forecast response did not contain usable forecast periods.');
+  const daily=forecastResponse.status==='fulfilled'?forecastResponse.value.properties:undefined;
+  const hours=hourlyResponse.status==='fulfilled'?hourlyResponse.value.properties:undefined;
+  const fresh=(value:string|undefined)=>{const stamp=Date.parse(value??'');return Number.isFinite(stamp)&&Date.now()-stamp<=24*3600000&&stamp<=Date.now()+300000?stamp:null;};
+  const dailyTime=fresh(daily?.updateTime??daily?.generatedAt),hourlyTime=fresh(hours?.updateTime??hours?.generatedAt);
+  const periods = dailyTime===null?[]:parsePeriods(daily?.periods).filter(p=>Date.parse(p.endTime)>Date.now());
+  const hourly = hourlyTime===null?[]:parseHourly(hours?.periods).filter(p=>Date.parse(p.startTime)+3600000>Date.now());
+  const obs=observation.status==='fulfilled'?observation.value:null;
+  if(!periods.length&&!hourly.length&&!obs)throw new Error('NWS returned no usable forecast or observation data (missing or stale).');
 
   const relative = properties.relativeLocation?.properties;
   const locationName = [relative?.city, relative?.state].filter(Boolean).join(', ') || location.name;
   const timeZone=properties.timeZone??'America/Chicago';
   try{new Intl.DateTimeFormat('en-US',{timeZone});}catch{throw new Error('Invalid forecast timezone');}
-  const updatedAt=Date.parse(forecastResponse.properties?.updateTime??forecastResponse.properties?.generatedAt??'');
-  if(!Number.isFinite(updatedAt)||Date.now()-updatedAt>24*3600000||updatedAt>Date.now()+300000)throw new Error('Forecast issuance is missing or stale');
-  if(!periods.some(p=>Date.parse(p.endTime)>Date.now()))throw new Error('Forecast periods have expired');
-  return { timeZone,locationName:location.name || locationName, periods, hourly, observation, updatedAt };
+  const updatedAt=dailyTime??hourlyTime??Date.now();
+  return {timeZone,locationName:location.name||locationName,periods,hourly,observation:obs,updatedAt,dailyUpdatedAt:dailyTime,hourlyUpdatedAt:hourlyTime};
 }

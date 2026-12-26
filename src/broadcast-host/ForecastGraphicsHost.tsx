@@ -3,6 +3,7 @@ import { useBroadcast } from '../broadcast';
 import {
   ForecastGraphicsProvider,
   ForecastGraphicEditorStage,
+  ForecastStudioButton,
   ForecastGraphicSnapshotStage,
   ForecastGraphicProperties,
   ForecastGraphicTools,
@@ -23,6 +24,7 @@ export function ForecastGraphicsHost({ children }: { children: ReactNode }) {
 
 export {
   ForecastGraphicEditorStage,
+  ForecastStudioButton,
   ForecastGraphicSnapshotStage,
   ForecastGraphicProperties,
   ForecastGraphicTools,

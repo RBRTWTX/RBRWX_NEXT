@@ -3,7 +3,7 @@ import {ProgramTitleHost,ProgramTitleButton,ProgramTitleOverlay} from './Program
 import {useTemperatureOverlay} from '../current-weather/TemperatureOverlay';
 import {PRODUCTS} from '../synoptic/model';
 import {RadarOverlayProvider,useRadarOverlay,useGraphicRadarMap} from './RadarOverlay';
-import{IconButton,ToolIcon}from'./OnAirIcons';
+import{IconButton}from'./OnAirIcons';
 import{SessionControls}from'./SessionControls';
 import{useMenuPosition}from'./menuPosition';
 import{ProgramMirror,useProgramMirror,type MirrorFrame}from'./ProgramMirror';
@@ -39,6 +39,7 @@ import { useCurrentWeather } from '../current-weather/CurrentWeather';
 import {
   ForecastGraphicsHost,
   ForecastGraphicEditorStage,
+  ForecastStudioButton,
   ForecastGraphicProperties,
   ForecastGraphicTools,
   useForecastGraphics,
@@ -134,45 +135,11 @@ function CanvasTimeline() {
   </section>;
 }
 
-function CanvasHiddenMenu({
-  available,
-  onAvailableChange,
-  onPopout,
-}: {
-  available: boolean;
-  onAvailableChange: (value: boolean) => void;
-  onPopout: () => void;
-}) {
-  const broadcast = useBroadcast();
-  const [open, setOpen] = useState(false);
-  const menuStyle=useMenuPosition();
-  if (!available) return null;
-  const playing = broadcast.state.transport === 'playing';
-
-  return <div className="canvas-hidden-menu onair-wide" style={menuStyle}>
-    <button
-      className="canvas-hidden-menu__trigger"
-      type="button"
-      aria-label="Open RBRTW hidden canvas menu"
-      aria-expanded={open}
-      onClick={() => setOpen(value => !value)}
-    >RBRTW</button>
-    {open && <div className="canvas-hidden-menu__panel" role="group">
-      <OnAirMenu onDrawStart={()=>setOpen(false)}/>
-      <HiddenPlayback />
-      <details className="onair-rundown"><summary title="Scene rundown controls" aria-label="Scene rundown controls"><ToolIcon name="rundown"/><span>Show</span></summary>
-        <div className="onair-submenu">
-          <IconButton icon="previous" label="Previous scene" onClick={broadcast.previous}/>
-          <IconButton icon={playing?'pause':'play'} label={playing?'Pause rundown':'Play rundown'} disabled={!playing&&!broadcast.canPlay} onClick={playing?broadcast.pause:broadcast.play}/>
-          <IconButton icon="next" label="Next scene" onClick={broadcast.next}/>
-          <IconButton icon="take" label="Take preview" short="Take" disabled={!broadcast.state.previewItemId} onClick={broadcast.takePreview}/>
-          <IconButton icon="loop" label="Toggle show loop" aria-pressed={broadcast.state.loop} onClick={()=>broadcast.setLoop(!broadcast.state.loop)}/>
-        </div>
-      </details>
-      <IconButton icon="popout" label="Pop out canvas" onClick={onPopout}/>
-      <IconButton icon="hide" label="Hide RBRTW button" onClick={()=>{setOpen(false);onAvailableChange(false);}}/>
-    </div>}
-  </div>;
+function OperatorToolsPopup({onPopout}:{onPopout:()=>void}){
+ const [open,setOpen]=useState(false),ref=useRef<HTMLDialogElement>(null),forecast=useForecastGraphics();
+ useEffect(()=>{const d=ref.current;if(open&&d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[open]);
+ useEffect(()=>{setOpen(false);},[forecast.active]);
+ return <><button className="program-title-launch" aria-haspopup="dialog" onClick={()=>setOpen(true)}>ON-AIR TOOLS</button>{open&&<dialog ref={ref} className="program-title-dialog operator-tools-dialog" aria-label="On-air tools" onCancel={e=>{e.preventDefault();setOpen(false);}} onClick={e=>{if(e.target===e.currentTarget)setOpen(false);}}><div className="program-title-dialog-inner"><header><div><h2>On-air tools</h2><small>Weather layers, map drawing and playback</small></div><button aria-label="Close on-air tools" onClick={()=>setOpen(false)}>×</button></header><div className="program-title-dialog-body operator-tools-body"><OnAirMenu onDrawStart={()=>setOpen(false)}/><HiddenPlayback/><button onClick={()=>{setOpen(false);onPopout();}}>Pop out program canvas</button></div><footer><small>Operator controls only</small><button onClick={()=>setOpen(false)}>Done</button></footer></div></dialog>}</>;
 }
 
 function OperatorTransport({ onPopout, output }: { onPopout: () => void; output: React.ReactNode }) {
@@ -269,13 +236,22 @@ function ContextDock({
   const qpf = useQpf();
   const synoptic = useSynoptic();
 
+  const [opened,setOpened]=useState(false),ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const d=ref.current;if(opened&&d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[opened]);
+  useEffect(()=>{setOpened(false);},[broadcast.programScene?.id]);
+  const tabs=forecast.active?[['properties','Scene settings'],['tools','System tools']] as const:[['palettes','Weather & palettes'],['properties','Scene settings'],['tools','Map & system tools']] as const;
   return <aside className="control-panel operator-context-dock">
-    <div className="operator-context-tabs">
-      {([['palettes', 'PALETTES'], ['properties', 'PROPERTIES'], ['tools', 'TOOLS']] as const).map(([id, label]) =>
-        <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
-      )}
+    <div className="operator-launch-list"><div className="panel-heading"><span>CONTROL CENTER</span></div>
+      {forecast.active&&<button onClick={()=>forecast.openEditor('objects')}>Graphic studio <span>›</span></button>}
+      {forecast.active&&<button onClick={()=>forecast.openEditor('add')}>Add elements <span>›</span></button>}
+      {forecast.active&&<button onClick={()=>forecast.openEditor('assets')}>Asset library <span>›</span></button>}
+      {forecast.active&&<button onClick={()=>forecast.openEditor('data')}>Location & data <span>›</span></button>}
+      {tabs.map(([id,label])=><button key={id} onClick={()=>{setTab(id);setOpened(true);}}>{label}<span>›</span></button>)}
+      <small role="status">{forecast.active?forecast.message:healthMessage}</small>
     </div>
-
+    {opened&&<dialog ref={ref} className="program-title-dialog operator-control-dialog" aria-label="Control center" onCancel={e=>{e.preventDefault();setOpened(false);}} onClick={e=>{if(e.target===e.currentTarget)setOpened(false);}}>
+    <div className="program-title-dialog-inner"><header><div><h2>Control center</h2><small>{broadcast.programScene?.title}</small></div><button aria-label="Close control center" onClick={()=>setOpened(false)}>×</button></header>
+    <nav>{tabs.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
     <div className="operator-context-body">
       {tab === 'properties' && <>
         {forecast.active ? <ForecastGraphicProperties /> : <>
@@ -338,7 +314,7 @@ function ContextDock({
           type="button"
           aria-pressed={hiddenMenuAvailable}
           onClick={() => setHiddenMenuAvailable(!hiddenMenuAvailable)}
-        ><span className="layer-toggle__lamp" /><span>RBRTW MENU BUTTON</span><b>{hiddenMenuAvailable ? 'ON' : 'OFF'}</b></button>
+        ><span className="layer-toggle__lamp" /><span>CAPTURE WINDOW MENU</span><b>{hiddenMenuAvailable ? 'ON' : 'OFF'}</b></button>
         <button
           className={`layer-toggle ${diagnosticsOpen ? 'layer-toggle--on' : ''}`}
           type="button"
@@ -347,8 +323,7 @@ function ContextDock({
         ><span className="layer-toggle__lamp" /><span>DIAGNOSTICS</span><b>{diagnosticsOpen ? 'OPEN' : 'CLOSED'}</b></button>
         {diagnosticsOpen && <div className="operator-diagnostics"><strong>DIAGNOSTICS</strong><span>Map: {healthLabel[health]}</span><span>{healthMessage}</span><WeatherStatus /><QpfStatus /></div>}
       </>}
-    </div>
-
+    </div><footer><small>Operator controls only</small><button onClick={()=>setOpened(false)}>Done</button></footer></div></dialog>}
   </aside>;
 }
 
@@ -462,7 +437,7 @@ function OperatorWorkspace({
         <small>PREVIEW · {broadcast.previewScene?.title ?? '—'}</small>
       </div>
       <div className="topbar-status">
-        <ProgramTitleButton/>
+        {forecast.active?<ForecastStudioButton frame={outputSettings}/>:<ProgramTitleButton/>}<OperatorToolsPopup onPopout={openPopout}/>
         <span className={`health health--${health}`}>{healthLabel[health]}</span>
         <span>ZOOM {zoomLabel}</span>
         {popoutMessage && <span>{popoutMessage}</span>}
@@ -473,7 +448,7 @@ function OperatorWorkspace({
 
     <CanvasTimeline />
 
-    <OutputPreview settings={outputSettings} menu={<CanvasHiddenMenu available={hiddenMenuAvailable} onAvailableChange={setHiddenMenuAvailable} onPopout={openPopout} />}>
+    <OutputPreview settings={outputSettings} menu={null}>
       <div className={`operator-map-layer ${forecast.active ? radar.enabled ? 'operator-map-layer--graphic-radar' : 'operator-map-layer--behind-graphic' : ''}`}>
         <WeatherMapConnection>{weatherConnect => <QpfMapConnection>{qpfConnect => <BroadcastMap
           onMapReady={map => { const releaseWeather = weatherConnect(map); const releaseQpf = qpfConnect(map); const releaseSynoptic = synoptic.connect(map); const releaseRadar = radar.connect(map); return () => { releaseRadar(); releaseSynoptic(); releaseQpf(); releaseWeather(); }; }}
@@ -487,10 +462,10 @@ function OperatorWorkspace({
           onCameraChange={setCamera}
         />}</QpfMapConnection>}</WeatherMapConnection>
       </div>
-      {forecast.active && <ForecastGraphicEditorStage programTitle />}
-      {synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
+      {forecast.active && <ForecastGraphicEditorStage frame={outputSettings} />}
+      {!forecast.active&&synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
       <ProgramTitleOverlay />
-      {temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
+      {!forecast.active&&temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing />
     </OutputPreview>
 
@@ -568,18 +543,20 @@ export function RbrwxBroadcastWorkspace() {
 }
 
 function CaptureHiddenMenu({ available,ewx,radar,overlays,playback,presets }: { available: boolean;ewx?:boolean;radar?:{enabled:boolean;sweeps:boolean};overlays?:Record<string,boolean>;playback?:PlaybackState;presets?:Record<string,string> }) {
-  const [open, setOpen] = useState(false);
+  const [open,setOpen]=useState(false),ref=useRef<HTMLDialogElement>(null);
   const menuStyle=useMenuPosition();
-  if (!available) return null;
-  const action = (value: OperatorAction) => void invoke('request_operator_action', { action: value }).catch(() => undefined);
+  useEffect(()=>{const d=ref.current;if(open&&available&&d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[open,available]);
+  useEffect(()=>{if(!available)setOpen(false);},[available]);
+  if(!available)return null;
+  const action=(value:OperatorAction)=>{if(value==='bar-add'||value==='hide-menu')setOpen(false);void invoke('request_operator_action',{action:value}).catch(()=>undefined);};
   return <div className="canvas-hidden-menu canvas-hidden-menu--capture onair-wide" style={menuStyle}>
-    <button className="canvas-hidden-menu__trigger" type="button" aria-label="Open RBRTW hidden canvas menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>RBRTW</button>
-    {open && <div className="canvas-hidden-menu__panel" role="group">
-      <BroadcastToolButtons presets={presets} command={action} ewx={ewx} draw={false} radar={radar?.enabled} sweeps={radar?.sweeps} enabled={overlays}/>
-      {playback&&<PlaybackButtons state={playback} command={action}/>}
-      <IconButton icon="hide" label="Hide RBRTW button" onClick={()=>{setOpen(false);action('hide-menu');}}/>
-    </div>}
+    <button className="canvas-hidden-menu__trigger" type="button" aria-label="Open RBRTW hidden canvas menu" aria-expanded={open} onClick={()=>setOpen(true)}>RBRTW</button>
+    {open&&<dialog ref={ref} className="program-title-dialog operator-tools-dialog" aria-label="Capture-window tools" onCancel={e=>{e.preventDefault();setOpen(false);}} onClick={e=>{if(e.target===e.currentTarget)setOpen(false);}}>
+      <div className="program-title-dialog-inner"><header><div><h2>Capture-window tools</h2><small>Controls the live program</small></div><button aria-label="Close capture tools" onClick={()=>setOpen(false)}>×</button></header>
+       <div className="program-title-dialog-body operator-tools-body"><BroadcastToolButtons presets={presets} command={action} ewx={ewx} draw={false} radar={radar?.enabled} sweeps={radar?.sweeps} enabled={overlays}/>{playback&&<PlaybackButtons state={playback} command={action}/>}<IconButton icon="hide" label="Hide RBRTW button" onClick={()=>action('hide-menu')}/></div>
+       <footer><small>Close before capturing the program.</small><button onClick={()=>setOpen(false)}>Done</button></footer></div></dialog>}
   </div>;
+
 }
 
 function CaptureWeatherCanvas({state}:{state:CapturePresentationState}){return <section className="capture-canvas-stage">{state.mirror?<ProgramMirror frame={state.mirror}/>:<div className="mirror-stalled">WAITING FOR LIVE PROGRAM</div>}<CaptureHiddenMenu available={state.hiddenMenuAvailable} ewx={state.ewx?.enabled} radar={state.radar} overlays={state.overlays} playback={state.playback} presets={state.presets}/></section>;}

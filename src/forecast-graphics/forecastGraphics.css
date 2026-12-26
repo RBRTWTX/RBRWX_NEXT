@@ -449,3 +449,23 @@
 /* Reserve the top edge for the shared program title. Operator-only add menu opens upward. */
 .rbrwx-broadcast-workspace .forecast-graphic-stage--program-title .forecast-add-menu{top:auto;bottom:8px;right:8px}
 .rbrwx-broadcast-workspace .forecast-graphic-stage--program-title .forecast-add-menu__panel{top:auto;bottom:30px}
+
+/* Graphic layouts are expressed in program pixels, not preview pixels. */
+.rbrwx-broadcast-workspace .forecast-graphic-design{inset:0;width:100%;height:100%;transform:none}
+.rbrwx-broadcast-workspace .forecast-object__text{box-sizing:border-box;line-height:1.12;text-wrap:wrap;overflow-wrap:anywhere;white-space:normal}
+.rbrwx-broadcast-workspace .forecast-style--temperature .forecast-object__text,.rbrwx-broadcast-workspace .forecast-style--icon .forecast-object__text{white-space:nowrap;overflow-wrap:normal}
+.rbrwx-broadcast-workspace .forecast-style--headline .forecast-object__text{text-align:left}
+.rbrwx-broadcast-workspace .forecast-style--subheadline .forecast-object__text{text-align:center}
+.rbrwx-broadcast-workspace [data-object-id="header-location"] .forecast-object__text,.rbrwx-broadcast-workspace [data-object-id="header-updated"] .forecast-object__text{text-align:right}
+.rbrwx-broadcast-workspace [data-object-id="header-panel"]{background:linear-gradient(110deg,#22374e,#162433);border-color:#426078}
+.rbrwx-broadcast-workspace [data-object-id^="ntk-"][data-object-id$="-detail"]{padding:0 1%;border:0;background:none;box-shadow:none;text-align:left}
+.rbrwx-broadcast-workspace [data-object-id^="ntk-"][data-object-id$="-headline"]{text-align:left}
+.rbrwx-broadcast-workspace .forecast-graphic-background::before{height:.55%}
+.rbrwx-broadcast-workspace .forecast-graphic-background::after{height:.4%}
+/* Explicitly constrain text to its allocated rectangle; grid's intrinsic
+   minimum tracks otherwise grow beyond an absolute object's assigned size. */
+.rbrwx-broadcast-workspace .forecast-object{display:block;min-width:0;min-height:0;overflow:visible}
+.rbrwx-broadcast-workspace .forecast-object>div{min-height:0;min-width:0}
+.rbrwx-broadcast-workspace .forecast-object__text{display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
+
+.rbrwx-broadcast-workspace .forecast-object__text{overflow-wrap:normal;word-break:normal}

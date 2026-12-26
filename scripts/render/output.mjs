@@ -14,8 +14,8 @@ try{
  const exportFile=async(name,w,h)=>{const pending=page.waitForEvent('download',{timeout:60000});await page.getByRole('button',{name:'EXPORT PNG',exact:true}).click();const dl=await pending.catch(async e=>{console.error('EXPORT STATUS',await page.locator('.operator-export-status').textContent().catch(()=>''));throw e;});const file=path.join(out,name+'.png');await dl.saveAs(file);const data=fs.readFileSync(file);assert.equal(data.readUInt32BE(16),w);assert.equal(data.readUInt32BE(20),h);assert.ok(data.length>5000,'PNG too small');console.log('PNG',name,w,h,data.length);};
  const initial=await size();assert.equal(initial.width,1920);assert.equal(initial.height,1080);
  await page.screenshot({path:path.join(out,'workspace.png')});
- await page.getByRole('checkbox',{name:'Observed temperatures (°F)'}).check();await page.waitForFunction(()=>document.querySelector('.operator-temperature-controls small')?.textContent?.includes('observed temperatures'),null,{timeout:120000});console.log('TEMPERATURE OVERLAY',await page.locator('.operator-temperature-controls small').textContent());
- await page.getByRole('checkbox',{name:'Observed temperatures (°F)'}).uncheck();await page.waitForTimeout(800);
+ await page.getByRole('button',{name:'Scene settings',exact:false}).click();await page.getByRole('checkbox',{name:'Observed temperatures (°F)'}).check();await page.waitForFunction(()=>document.querySelector('.operator-temperature-controls small')?.textContent?.includes('observed temperatures'),null,{timeout:120000});console.log('TEMPERATURE OVERLAY',await page.locator('.operator-temperature-controls small').textContent());
+ await page.getByRole('checkbox',{name:'Observed temperatures (°F)'}).uncheck();await page.getByRole('dialog',{name:'Control center'}).getByRole('button',{name:'Done',exact:true}).click();await page.waitForTimeout(800);
  await exportFile('map-wide',1920,1080);
  await open();await popup.getByRole('slider',{name:'Preview size'}).fill('60');await popup.getByRole('slider',{name:'Lower information panel'}).fill('43');await close();
  const reduced=await size();assert.equal(reduced.width,1920);assert.equal(reduced.height,1080);assert.ok(reduced.visual<initial.visual);
@@ -28,8 +28,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('.content-browser__feed')?.textContent?.startsWith('NOAA / SPC'),null,{timeout:90000});
  await page.locator('.operator-canvas-stage .broadcast-title-legend').waitFor({timeout:30000});
  await page.getByRole('button',{name:'DATA',exact:true}).click();
- await page.getByText('Broadcast geographic sources · Census 2026 county overview loaded.',{exact:true}).waitFor({timeout:30000});
- await page.waitForFunction(()=>/\d+ observed temperatures/.test(document.querySelector('.operator-temperature-controls small')?.textContent??''),null,{timeout:120000});
+ await page.locator('.program-data-readout').getByText('Broadcast geographic sources · Census 2026 county overview loaded.',{exact:true}).waitFor({timeout:30000});
+ await page.waitForFunction(()=>/\d+ observed temperatures/.test(document.querySelector('.program-data-readout')?.textContent??''),null,{timeout:120000});
  console.log('NATIONAL',await page.locator('.program-data-readout').innerText());
  await page.getByRole('button',{name:'SCENES',exact:true}).click();await exportFile('spc-day2-portrait',1080,1350);
  await page.getByRole('textbox',{name:'Search scenes'}).fill('7 day');assert.ok(await page.locator('.scene-card').count()<10);await page.getByRole('textbox',{name:'Search scenes'}).fill('');

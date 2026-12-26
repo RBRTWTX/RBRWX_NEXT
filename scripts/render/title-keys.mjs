@@ -24,8 +24,7 @@ try{
    await page.locator('.scene-card').nth(scene.index).locator('.scene-card__add').click();
    await page.locator('.operator-transport__take').click();
    await page.locator('.rundown-card--program strong').filter({hasText:scene.title}).waitFor();
-   await banner.waitFor({state:'visible'});
-   assert.equal(await banner.count(),1,scene.title+' duplicate banner');
+   if(['FORECAST','GRAPHIC'].includes(scene.category)){await page.locator('.forecast-graphic-stage').waitFor();assert.equal(await main.count(),0,scene.title+' has a map title');}else{await banner.waitFor({state:'visible'});assert.equal(await banner.count(),1,scene.title+' duplicate banner');}
  };
  // Verify the initial scene receives the title without taking or opening a menu.
  await banner.waitFor({state:'visible'});assert.equal(await banner.count(),1);assert.match(await banner.textContent(),/Broadcast Map/i);
@@ -50,6 +49,7 @@ try{
  let forecastScene;
  for(const scene of cards){
    await take(scene);
+   if(['FORECAST','GRAPHIC'].includes(scene.category)){if(!forecastScene)forecastScene=scene;results.push({scene:scene.title,category:scene.category,independentGraphic:true});continue;}
    const data=await banner.evaluate(el=>{
      const frame=el.getBoundingClientRect(),stage=el.closest('.operator-canvas-stage').getBoundingClientRect(),name=el.querySelector('.broadcast-title-name'),time=el.querySelector('.broadcast-title-time');
      return {title:name.textContent,design:el.dataset.barDesign,width:el.parentElement.style.width,headerWithinCanvas:frame.left>=stage.left-1&&frame.right<=stage.right+1&&frame.top>=stage.top-1&&frame.bottom<=stage.bottom+1,
@@ -74,7 +74,7 @@ try{
  const editedScene=cards.at(-1);
  await popup.getByRole('textbox',{name:'Title headline'}).fill('Custom rainfall headline');
  await close();assert.match(await banner.textContent(),/Custom rainfall headline/);
- await take(forecastScene);assert.doesNotMatch(await banner.textContent(),/Custom rainfall headline/);
+ await take(forecastScene);assert.equal(await main.count(),0);await take(cards[0]);assert.doesNotMatch(await banner.textContent(),/Custom rainfall headline/);
  await open();await popup.getByRole('button',{name:'Appearance & position',exact:true}).click();
  await popup.getByRole('button',{name:'Reset shared style and position'}).click();await close();
  assert.equal(await banner.getAttribute('data-bar-design'),'broadcast');
@@ -85,5 +85,5 @@ try{
  // Verify the initial base and each scene are covered, including non-map and blank canvas.
  assert.equal(results.length,cards.length);
  fs.writeFileSync(path.join(out,'program-title-scene-checks.json'),JSON.stringify(results,null,2));
- assert.deepEqual(errors,[]);console.log(`PASS: ${results.length} catalog scenes, global style/width, one title per canvas, popup title/weather search and selection, text isolation, reload persistence, no clipping.`);
+ assert.deepEqual(errors,[]);console.log(`PASS: ${results.length} catalog scenes, global map style/width, map-only title and independent graphics, popup title/weather search and selection, text isolation, reload persistence, no clipping.`);
 }finally{await browser?.close();await server.close();}

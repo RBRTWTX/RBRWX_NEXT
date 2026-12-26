@@ -37,6 +37,17 @@ try {
     if (template === 'blank') assert.equal(objects.length, 0, 'Blank Canvas must start empty');
     else assert.ok(objects.length > 0, `${template} must have a real scene template`);
   }
+  fs.writeFileSync(path.join(temp,'model.js'),ts.transpileModule(modelSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText);
+  fs.writeFileSync(path.join(temp,'layout.cjs'),ts.transpileModule(read('src/forecast-graphics/responsiveLayout.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText);
+  const {projectGraphicObjects,unprojectGraphicPatch}=require(path.join(temp,'layout.cjs'));
+  for(const [,template] of templates)for(const [width,height] of [[1920,1080],[1080,1080],[1080,1350],[1080,1920],[480,3840],[3840,480]]){
+    const frame={width,height},source=model.freshSceneObjects(template),items=projectGraphicObjects(source,template,frame);
+    assert.equal(items.length,source.length);
+    for(const i of items){assert.ok(i.x>=0&&i.y>=0&&i.w>0&&i.h>0&&i.x+i.w<=width+.01&&i.y+i.h<=height+.01,template+' '+i.id);}
+    const text=items.filter(o=>o.kind==='text'||o.kind==='icon'||o.kind==='textbox');
+    for(let a=0;a<text.length;a++)for(let b=a+1;b<text.length;b++){const i=text[a],j=text[b];assert.ok(Math.min(i.x+i.w,j.x+j.w)-Math.max(i.x,j.x)<.01||Math.min(i.y+i.h,j.y+j.h)-Math.max(i.y,j.y)<.01,template+' '+width+'x'+height+' overlap '+i.id+' '+j.id);}
+    if(items.length){const original=source[0],projected=items[0],patch=unprojectGraphicPatch(original,projected,{x:projected.x+1},frame);assert.ok(Math.abs(patch.x-original.x-1920/width)<.001);}
+  }
   assert.equal(model.isForecastGraphicContent('current.radar'), false);
   assert.doesNotMatch(modelSource, /Memorial Day|MEMORIAL DAY|holiday/i, 'Day names must not be automatically replaced with holiday labels');
 
@@ -52,7 +63,7 @@ try {
   assert.equal(model.resolveAutoText('today.temperature',{...sample,periods:[{...sample.periods[0],temperature:20,temperatureUnit:'C'}]}),'68°');
   assert.equal(model.resolveAutoText('today.pop',sample),'PRECIP 20%');
   assert.equal(model.resolveAutoText('obs.condition',{...sample,observation:null}),'OBSERVATION UNAVAILABLE');
-  assert.equal(model.resolveAutoText('obs.icon',{...sample,observation:null}),'—');
+  assert.equal(model.resolveAutoText('obs.icon',{...sample,observation:null}),'');
   const clockNow=Date.parse('2026-11-26T18:30:00Z');
   const clockSample={...sample,timeZone:'America/Chicago',observation:{...sample.observation,temperatureF:68,description:'Cloudy',time:'2026-11-26T18:10:00Z'}};
   assert.equal(model.resolveAutoText('clock.time',clockSample,clockNow),'12:30 PM');
@@ -73,9 +84,10 @@ try {
   assert.equal(model.displayText({ ...auto, textOverride:'93°' }, sample), '93°', 'Direct edit must override only the displayed scene object');
 
   const editor = read('src/forecast-graphics/ForecastGraphics.tsx');
-  for (const token of ['<EditableText', "event.key !== 'Delete'", "event.key !== 'Backspace'", 'forecast-resize-handle', "mode: 'move' | 'scale'", '.PNG / .SVG LIBRARY', 'TEXT BOX', 'ICON', 'PANEL', 'CIRCLE', "invoke<GraphicAssetEntry[]>('list_graphic_assets')", "invoke<string>('read_graphic_asset'"]) assert.match(editor, new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')), token);
+  for (const token of ['<EditableText', "event.key !== 'Delete'", "event.key !== 'Backspace'", 'forecast-resize-handle', "mode: 'move' | 'scale'", 'PNG / SVG library', 'Text box', 'Symbols', 'Panel', 'Circle', "invoke<GraphicAssetEntry[]>('list_graphic_assets')", "invoke<string>('read_graphic_asset'"]) assert.match(editor, new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')), token);
   assert.doesNotMatch(editor.slice(editor.indexOf('export function ForecastGraphicProperties()')), /type=["']range["']/, 'Right-side properties must not contain text sizing sliders');
-  assert.match(editor,/forecast-inline-controls/,'Sizing controls belong inside the displayed object');
+  assert.doesNotMatch(editor,/forecast-inline-controls|<AddMenu/,'No miniature controls inside the program graphic');
+  assert.match(editor,/ForecastStudioButton/,'Full-size graphic studio');
   assert.match(editor, /transform:\s*`scale\(\$\{item\.scale \?\? 1\}\)`/, 'Corner drag must scale the complete object, including text');
   assert.match(editor, /graphics\.updateObject\(item\.id, \{ scale: nextScale \}\)/, 'Scale handle must write object scale');
 
