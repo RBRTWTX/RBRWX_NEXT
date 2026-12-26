@@ -1,3 +1,6 @@
+import {AlertCalloutHost,LiveAlertCallout,AlertToolbar} from './AlertCallout';
+import {ActiveLayers,CameraViews} from './WorkstationViews';
+import {PresentationSwitcher} from './ProgramTitle';
 import {OutputDialog,OutputPreview,useOutputSettings,PROGRAM_FRAME} from './OutputSettings';
 import {SurfaceOverlayHost,SurfaceOverlayLayer,SurfaceOverlayButton} from './SurfaceOverlay';
 import {AssetStudioHost,AssetStudioButton,AssetBroadcastLayer} from './AssetStudio';
@@ -31,6 +34,7 @@ import {
 } from '../broadcast';
 import { RBRWX_INITIAL_RUNDOWN_SCENE_IDS, RBRWX_SCENE_CATALOG } from './sceneCatalog';
 import './broadcastHost.css';
+import './workstationChrome.css';
 import { GraphicsHost, GraphicsOverlay, GraphicsControls } from './GraphicsHost';
 import {
   CurrentWeatherHost,
@@ -60,7 +64,7 @@ const initialVisibility: Record<BroadcastLayerGroup, boolean> = {
 
 type CameraState = { zoom: number; lng: number; lat: number };
 type ContextTab = 'properties' | 'palettes' | 'tools';
-type ContentTab = 'scenes' | 'data' | 'lineup';
+type ContentTab = 'scenes' | 'data' | 'lineup' | 'layers' | 'cameras';
 type OperatorAction = string;
 
 interface CanvasStateEnvelope {
@@ -173,12 +177,14 @@ function ContentBrowser({ tab, setTab, dataStatus, mapStatus, temperatureStatus 
   const broadcast = useBroadcast();
   return <section className="content-browser" aria-label="Content browser">
     <div className="content-browser__toolbar">
-      {([['scenes', 'SCENES'], ['data', 'DATA'], ['lineup', 'LIVE LINEUP']] as const).map(([id, label]) =>
+      {([['scenes', 'SCENES'], ['layers','ON AIR'], ['cameras','VIEWS'], ['data', 'DATA'], ['lineup', 'LIVE LINEUP']] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
       )}
       <button type="button" className="content-browser__feed" title={dataStatus} onClick={()=>setTab('data')}>{dataStatus}</button>
     </div>
     <div className="content-browser__body">
+      {tab === 'layers' && <ActiveLayers/>}
+      {tab === 'cameras' && <CameraViews/>}
       {tab === 'scenes' && <SceneLibrary />}
       {tab === 'data' && <div className="content-browser__data">
         <div className="content-browser__section-title">PROGRAM DATA · {broadcast.programScene?.title??'—'}</div>
@@ -253,6 +259,7 @@ function ContextDock({
       {forecast.active&&<button onClick={()=>forecast.openEditor('objects')}>Graphic studio <span>›</span></button>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('add')}>Add elements <span>›</span></button>}
       <AssetStudioButton/>
+      {!forecast.active&&<div className="workstation-quick-panel"><PresentationSwitcher/><AlertToolbar/></div>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('data')}>Location & data <span>›</span></button>}
       {tabs.map(([id,label])=><button key={id} onClick={()=>{setTab(id);setOpened(true);}}>{label}<span>›</span></button>)}
       <small role="status">{forecast.active?forecast.message:healthMessage}</small>
@@ -472,7 +479,7 @@ function OperatorWorkspace({
       {!forecast.active&&synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
       <SurfaceOverlayLayer/><AssetBroadcastLayer/><ProgramTitleOverlay />
       {!forecast.active&&temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
-      <LiveEwxScroll /><LiveOnAirDrawing />
+      <LiveEwxScroll /><LiveOnAirDrawing /><LiveAlertCallout/>
     </OutputPreview>
 
     <OperatorTransport onPopout={openPopout} output={<><OutputDialog settings={outputSettings} change={setOutputSettings}/><ExportStudioButton settings={outputSettings} change={setOutputSettings} map={synoptic.map} mapProfile={mapStyles.profile} disabled={!!waiting}/></>}/>
@@ -517,7 +524,7 @@ function RbrwxOperatorWorkspaceRoot() {
     <RadarOverlayProvider><CurrentWeatherHost>
       <QpfHost><GraphicsHost>
         <ForecastGraphicsHost>
-          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost><AssetStudioHost>
+          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost><AssetStudioHost><AlertCalloutHost>
           <OperatorWorkspace
           basemapMode={basemapMode}
           setBasemapMode={setBasemapMode}
@@ -532,7 +539,7 @@ function RbrwxOperatorWorkspaceRoot() {
           hiddenMenuAvailable={hiddenMenuAvailable}
           setHiddenMenuAvailable={setHiddenMenuAvailable}
           />
-          </AssetStudioHost></SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
+          </AlertCalloutHost></AssetStudioHost></SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
         </ForecastGraphicsHost>
       </GraphicsHost></QpfHost>
     </CurrentWeatherHost></RadarOverlayProvider>

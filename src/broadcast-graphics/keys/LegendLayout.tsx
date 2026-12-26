@@ -16,7 +16,7 @@ export function normalizeLegend(value?:Partial<LegendAppearance>):LegendAppearan
  return {layout:LEGEND_LAYOUTS.some(x=>x.id===value?.layout)?value!.layout!: 'auto',size:n(value?.size,1,.65,1.65),strip:n(value?.strip,1,.6,1.75),width:n(value?.width,42,24,80)};
 }
 export interface LegendCategory{color:string;label:string}
-export interface LegendContent{key?:WeatherKey;categories?:LegendCategory[];url?:string;label?:string;series?:LegendContent[]}
+export interface LegendContent{key?:WeatherKey;categories?:LegendCategory[];url?:string;label?:string;series?:LegendContent[];endLabels?:[string,string]}
 export function resolveLegendLayout(value:LegendAppearance,content:LegendContent):Exclude<LegendLayoutId,'auto'>{
  if(value.layout!=='auto')return value.layout;
  if(content.series?.length)return 'multiple';
@@ -55,7 +55,7 @@ export function BroadcastLegend({content,appearance=DEFAULT_LEGEND,standalone=fa
  const title=key?[(key.shortName??key.name),key.unit].filter(Boolean).join(' · '):content.label;
  return <div className={`broadcast-legend broadcast-legend--${mode}${standalone?' broadcast-legend--standalone':''}`} data-legend-layout={mode} data-weather-key={key?.id} style={legendVariables(appearance)}>
   {title&&<div className="broadcast-legend-heading">{title}</div>}
-  {key&&continuous?<ContinuousScale value={key} vertical={mode==='vertical'} appearance={appearance}/>:categories?.length?<div className={`broadcast-legend-items${key?' broadcast-legend-bins':''}`}>{categories.map((item,i)=><span key={i} className="broadcast-legend-entry"><i style={{background:item.color}}/>{item.label}</span>)}</div>:content.url?<ServiceKey url={content.url} label={content.label??'Weather key'}/>:null}
+  {key&&continuous?(content.endLabels?.some(Boolean)?<div className="broadcast-scale-wrap" style={{flex:'1 1 auto',minWidth:0}}>{content.endLabels?.some(Boolean)&&<div className="broadcast-key-end-labels" style={{display:'flex',justifyContent:'space-between',gap:'0.6em',fontWeight:800,textTransform:'uppercase'}}><span>{content.endLabels[0]}</span><span>{content.endLabels[1]}</span></div>}<ContinuousScale value={key} vertical={mode==='vertical'} appearance={appearance}/></div>:<ContinuousScale value={key} vertical={mode==='vertical'} appearance={appearance}/>):categories?.length?<div className={`broadcast-legend-items${key?' broadcast-legend-bins':''}`}>{categories.map((item,i)=><span key={i} className="broadcast-legend-entry"><i style={{background:item.color}}/>{item.label}</span>)}</div>:content.url?<ServiceKey url={content.url} label={content.label??'Weather key'}/>:null}
  </div>;
 }
 export function LegendLayoutLibrary({value,change}:{value:LegendAppearance;change:(next:LegendAppearance)=>void}){

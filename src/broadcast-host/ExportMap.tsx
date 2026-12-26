@@ -1,3 +1,5 @@
+import {AlertCalloutDisplay} from './AlertCallout';
+import {ALERT_OUTLINE_IDS,type AlertCard,type AlertBox} from './alertPresentation';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Map as MapLibreMap,type Map as WeatherMap,type StyleSpecification,type GeoJSONSource} from 'maplibre-gl';
 import {installBroadcastRouteImageResolver} from '../map/routeBadges';
@@ -19,11 +21,11 @@ const pendingCounty=new WeakMap<WeatherMap,Promise<void>>();
 
 export interface ExportMapDocument{
  style:StyleSpecification;center:[number,number];zoom:number;bearing:number;pitch:number;bounds:[[number,number],[number,number]];profile:MapPresentation;
- geographic:PackSnapshot[];drawing?:ToolsSnapshot;surfaceCaption?:string;pressureStyle?:PressureStyle;
+ geographic:PackSnapshot[];drawing?:ToolsSnapshot;surfaceCaption?:string;pressureStyle?:PressureStyle;alertCallout?:AlertCard;
 }
-export function freezeMapDocument(map:WeatherMap,profile:MapPresentation,geographic:PackSnapshot[],drawing?:ToolsSnapshot,surfaceCaption?:string,pressureStyle?:PressureStyle):ExportMapDocument{
+export function freezeMapDocument(map:WeatherMap,profile:MapPresentation,geographic:PackSnapshot[],drawing?:ToolsSnapshot,surfaceCaption?:string,pressureStyle?:PressureStyle,alertCallout?:AlertCard):ExportMapDocument{
  const style=structuredClone(map.getStyle());const c=map.getCenter(),b=map.getBounds();
- return {style,center:[c.lng,c.lat],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),bounds:[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],profile:structuredClone(profile),geographic:structuredClone(geographic),drawing:structuredClone(drawing),surfaceCaption,pressureStyle:structuredClone(pressureStyle)};
+ return {style,center:[c.lng,c.lat],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),bounds:[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],profile:structuredClone(profile),geographic:structuredClone(geographic),drawing:structuredClone(drawing),surfaceCaption,pressureStyle:structuredClone(pressureStyle),alertCallout:structuredClone(alertCallout)};
 }
 export function fitExportMap(map:WeatherMap,document:ExportMapDocument){
  map.fitBounds(document.bounds,{padding:0,duration:0,maxZoom:18});
@@ -36,7 +38,7 @@ export async function exportMapImage(map:WeatherMap):Promise<string>{
  }
  return captureMap(map);
 }
-export function ExportMap({document,frame,profile,groups,showSurface,pressureStyle,onMap,onStatus,resetKey}:{document:ExportMapDocument;frame:{width:number;height:number};profile:MapPresentation;groups:Record<string,boolean>;showSurface:boolean;pressureStyle?:PressureStyle;onMap:(map:WeatherMap|null)=>void;onStatus:(status:string)=>void;resetKey:number}){
+export function ExportMap({document,frame,profile,groups,showSurface,pressureStyle,alertCallout,onAlertMove,onMap,onStatus,resetKey}:{document:ExportMapDocument;frame:{width:number;height:number};profile:MapPresentation;groups:Record<string,boolean>;showSurface:boolean;pressureStyle?:PressureStyle;alertCallout?:AlertCard|null;onAlertMove?:(box:AlertBox)=>void;onMap:(map:WeatherMap|null)=>void;onStatus:(status:string)=>void;resetKey:number}){
  const container=useRef<HTMLDivElement>(null),instance=useRef<WeatherMap|null>(null),[map,setMap]=useState<WeatherMap|null>(null),[loaded,setLoaded]=useState(false);
  const callbacks=useRef({onMap,onStatus});callbacks.current={onMap,onStatus};
  useLayoutEffect(()=>{
@@ -73,10 +75,12 @@ export function ExportMap({document,frame,profile,groups,showSurface,pressureSty
  useEffect(()=>{if(!map||!loaded)return;applyMapPresentation(map,profile);for(const [group,ids] of Object.entries(BROADCAST_LAYER_GROUPS))for(const id of ids){
   if(map.getLayer(id))map.setLayoutProperty(id,'visibility',groups[group]===false?'none':'visible');
  }},[map,loaded,profile,groups,document]);
+ useEffect(()=>{if(!map||!loaded)return;for(const id of ALERT_OUTLINE_IDS)if(map.getLayer(id))map.setLayoutProperty(id,'visibility',alertCallout===null?'none':'visible');},[map,loaded,alertCallout]);
  return <div className="export-live-map" data-export-map="true">
   <div ref={container} className="export-map-container" />
   {map&&loaded&&document.geographic.map((snapshot,i)=>(i===0||showSurface)&&<Objects key={i} snapshot={snapshot} map={map} pressureStyle={pressureStyle??document.pressureStyle}/>)}
   {map&&loaded&&document.drawing&&<OnAirDrawing map={map} snapshot={document.drawing}/>}
+  {map&&loaded&&(alertCallout===undefined?document.alertCallout:alertCallout)&&<AlertCalloutDisplay map={map} card={(alertCallout===undefined?document.alertCallout:alertCallout)??null} onMove={onAlertMove}/>}
   {showSurface&&document.surfaceCaption&&<div className="export-surface-caption">{document.surfaceCaption}</div>}
  </div>;
 }
