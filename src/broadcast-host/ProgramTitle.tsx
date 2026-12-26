@@ -41,8 +41,10 @@ function SynopticPresentation(snapshot:ReturnType<typeof useSynoptic>['snapshot'
  const date=payload?.time?new Date(payload.time).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):undefined;
  const title=product.id==='spc-fire'?`${product.title} · Day ${s.outlookDay===2?2:1}`:product.id==='wpc-ero'?`${product.title} · Day ${s.outlookDay??1}`:product.family==='futurecast'&&s.forecastModel==='gfs'?product.title.replace('HRRR Futurecast','GFS Futurecast'):product.title;
  const time=date?`${payload?.timeLabel??'VALID'} · ${date}`:product.kind==='manual'&&s.forecastTime?`OPERATOR FORECAST · ${new Date(s.forecastTime).toLocaleString()}`:'VALID TIME UNAVAILABLE';
+ const background=snapshot.backgroundPayload?.time&&s.background!=='none'&&(!snapshot.backgroundPayload.expires||snapshot.backgroundPayload.expires>Date.now())?snapshot.backgroundPayload:undefined;
+ const backgroundSubtitle=background?`${s.background==='satellite'?'GOES INFRARED':'MRMS REFLECTIVITY'} · ${new Date(background.time!).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}`:undefined;
  const legendLabels=Object.fromEntries(Object.entries(s.textOverrides??{}).filter(([k])=>k.startsWith('key:')).map(([k,v])=>[k.slice(4),v]));
- return {presentation:{title,time,subtitle:undefined,weatherKeyId:payload?gridWeatherKey(product)?.id:undefined,legend:payload?.legend},
+ return {presentation:{title,time,subtitle:backgroundSubtitle,weatherKeyId:payload?(gridWeatherKey(product)?.id??(background?(s.background==='radar'?'noaa.nowcoast.reflectivity':s.background==='satellite'?'noaa.nowcoast.infrared':undefined):undefined)):undefined,legend:payload?.legend},
   legacy:{title:s.textOverrides?.title??(s.title||undefined),time:s.textOverrides?.time,subtitle:s.textOverrides?.subtitle??(s.subtitle||undefined),keySelection:s.legendVisible?(s.keySelection??'auto'):'none',legendLabels}};
 }
 
@@ -51,10 +53,11 @@ export function ProgramTitleHost({children}:{children:ReactNode}){
  const {programScene,state}=useBroadcast(), graphics=useGraphics(),synoptic=useSynoptic(),forecast=useForecastGraphics();
  const sceneId=programScene?`${programScene.id}:${state.programItemId??'direct'}`:'startup';
  const sceneTitle=programScene?.title??'Broadcast Map';
- let presentation:Presentation={title:graphics.scene?.title??sceneTitle,time:graphics.scene?.time,subtitle:graphics.scene?.subtitle??'RBRWX NEXT',weatherKeyId:graphics.scene?.weatherKeyId,legendUrl:graphics.scene?.legendUrl,legendTitle:graphics.scene?.legendTitle};
- let legacy:TitleContent={title:graphics.copy.manual?graphics.copy.title:undefined,keySelection:graphics.copy.keySelection};
+ const matchingGraphics=graphics.scene?.id===sceneId?graphics.scene:undefined;
+ let presentation:Presentation={title:matchingGraphics?.title??sceneTitle,time:matchingGraphics?.time,subtitle:matchingGraphics?.subtitle??'RBRWX NEXT',weatherKeyId:matchingGraphics?.weatherKeyId,legendUrl:matchingGraphics?.legendUrl,legendTitle:matchingGraphics?.legendTitle};
+ let legacy:TitleContent={...(graphics.scene?.id===sceneId?{title:graphics.copy.manual?graphics.copy.title:undefined,keySelection:graphics.copy.keySelection}:{})};
  if(!forecast.active&&synoptic.active){
-   const result=SynopticPresentation(synoptic.snapshot);
+   const result=SynopticPresentation(synoptic.snapshot.productId===synoptic.productId?synoptic.snapshot:{...synoptic.snapshot,productId:synoptic.productId,payload:null,settings:synoptic.sceneSettings});
    if(result){presentation=result.presentation;legacy=result.legacy;}
  }
  const [contents,setContents,history]=useSceneRecords<TitleContent>('program-title-scene',()=>({}));

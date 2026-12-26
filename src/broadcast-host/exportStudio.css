@@ -31,3 +31,13 @@
 .export-studio-dialog textarea{width:100%;box-sizing:border-box;background:#0d1926;color:#fff;border:1px solid #516c84;padding:8px;font:14px Arial}
 .export-studio-dialog .studio-geometry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:790px){.export-studio-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(180px,1fr) minmax(200px,1fr);overflow:hidden}.export-studio-dialog>.program-title-dialog-inner>footer{flex-wrap:wrap}}
+
+.export-map-renderer,.export-live-map,.export-map-container,.export-screen-overlays{position:absolute;inset:0;overflow:hidden}
+.export-map-renderer{z-index:0}.export-map-renderer--graphic{z-index:2}
+.export-map-container{cursor:grab}.export-map-container:active{cursor:grabbing}
+.export-screen-overlays{z-index:3;pointer-events:none}
+.export-object-list{flex:0 0 auto;min-height:110px;max-height:225px;grid-auto-rows:minmax(34px,auto);align-content:start}
+.export-inspector>h3,.export-inspector>label,.export-inspector>.studio-geometry,.export-inspector>.studio-actions,.export-inspector>.export-presets{flex-shrink:0}
+.export-inspector label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+.export-inspector input[type=checkbox]{width:auto}
+.export-surface-caption{position:absolute;left:2%;bottom:3%;z-index:3;background:#132938db;color:white;padding:.4em .7em;font-size:clamp(13px,1.3cqw,22px);pointer-events:none}

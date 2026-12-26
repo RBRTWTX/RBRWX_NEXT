@@ -1,6 +1,6 @@
 import catalog from './catalog.json';
 export interface WeatherKeyBin { label: string; display: string; value: string; rgba: number[] }
-export interface WeatherKey { shortName?: string; gradient?: string; ticks?: { label: string; position: number }[]; id: string; name: string; unit: string; source: string; bins: WeatherKeyBin[] }
+export interface WeatherKey { compactBins?:boolean; shortName?: string; gradient?: string; ticks?: { label: string; position: number }[]; id: string; name: string; unit: string; source: string; bins: WeatherKeyBin[] }
 export const weatherKeys: readonly WeatherKey[] = catalog;
 export type KeySelection = 'auto' | 'none' | string;
 /** A scene declares the palette used by its renderer; never infer it from a title. */

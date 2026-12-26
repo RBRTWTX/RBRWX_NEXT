@@ -1,4 +1,4 @@
-import{createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode}from'react';
+import{createContext,useContext,useEffect,useId,useMemo,useRef,useState,type ReactNode}from'react';
 import type{Map as WeatherMap}from'maplibre-gl';
 import{useBroadcast}from'../broadcast';
 import{useSynoptic}from'./Scene';
@@ -28,6 +28,7 @@ export function OnAirProvider({children}:{children:ReactNode}){
  return <Context.Provider value={{snapshot:{overlays,objects},enabled,setEnabled,toggle:id=>setEnabled(old=>({...old,[id]:!old[id]})),mode,setMode,color,setColor,edit:patch=>setByScene(old=>({...old,[scene]:{...(old[scene]??fresh()),...patch}})),refresh:()=>controllers.forEach((c,i)=>{if(enabled[OVERLAYS[i].id])void c.refresh();})}}>{children}</Context.Provider>;
 }
 export function OnAirDrawing({map,snapshot,live=false}:{map:WeatherMap|null;snapshot:ToolsSnapshot;live?:boolean}){
+ const arrowId=useId().replace(/[^a-zA-Z0-9_-]/g,'');
  const context=useContext(Context),mode=live?context?.mode??'none':'none',[,tick]=useState(0),[draft,setDraft]=useState<LonLat[]>([]),drawing=useRef<LonLat[]|null>(null);
  const hasDrawing=!!(snapshot.objects.track.length||snapshot.objects.strokes.length||draft.length);
  useEffect(()=>{if(!map||!hasDrawing)return;const update=()=>tick(n=>n+1);map.on('move',update);map.on('idle',update);return()=>{map.off('move',update);map.off('idle',update);};},[map,hasDrawing]);
@@ -43,7 +44,7 @@ export function OnAirDrawing({map,snapshot,live=false}:{map:WeatherMap|null;snap
  onPointerCancel={()=>{drawing.current=null;setDraft([]);}}>
  {objects.strokes.map((stroke,i)=><polyline key={i} points={stroke.points.map(project).join(' ')} fill="none" stroke={stroke.color} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round"/>)}
  {!!draft.length&&<polyline points={draft.map(project).join(' ')} fill="none" stroke={context?.color??'white'} strokeWidth="4"/>}
- {validTrack&&end&&<><defs><marker id="onair-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ffff70"/></marker></defs><polyline points={[objects.track[0],end].map(project).join(' ')} fill="none" stroke="#ffff70" strokeWidth="4" markerEnd="url(#onair-arrow)"/>{[10,20,30].map(min=>{const p=map.project(destination(objects.track[0],direction,objects.mph*1.609344*min/60));return <text key={min} x={p.x} y={p.y-10} fill="white" stroke="#122238" strokeWidth="3" paintOrder="stroke" fontSize="16">{min} min</text>;})}</>}
+ {validTrack&&end&&<><defs><marker id={arrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ffff70"/></marker></defs><polyline points={[objects.track[0],end].map(project).join(' ')} fill="none" stroke="#ffff70" strokeWidth="4" markerEnd={`url(#${arrowId})`}/>{[10,20,30].map(min=>{const p=map.project(destination(objects.track[0],direction,objects.mph*1.609344*min/60));return <text key={min} x={p.x} y={p.y-10} fill="white" stroke="#122238" strokeWidth="3" paintOrder="stroke" fontSize="16">{min} min</text>;})}</>}
  </svg>{mode!=='none'&&<div className="onair-tool-hint">{mode==='pen'?'PEN · drag to draw':'TRACK · click origin, then direction'} · Escape to finish</div>}{validTrack&&<aside className="onair-timings"><strong>OPERATOR ESTIMATE · {Math.round(direction)}° / {objects.mph} mph</strong><small>Track origin {new Date(objects.time).toLocaleTimeString()} · visible cities within 15 km of projected path</small>{estimates.length?estimates.map(city=><div key={city.name}>{city.name} · {Math.round(city.minutes)} min · {new Date(objects.time+city.minutes*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</div>):<div>No mapped cities in the projected path at this zoom.</div>}</aside>}</>;
 }
 export function LiveOnAirDrawing(){const{map}=useSynoptic(),tools=useOnAirTools();return <OnAirDrawing map={map} snapshot={tools.snapshot} live/>;}

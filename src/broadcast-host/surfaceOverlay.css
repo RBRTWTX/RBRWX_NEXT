@@ -1,0 +1,4 @@
+.surface-overlay-layer{position:absolute;inset:0;z-index:7;pointer-events:none;overflow:hidden}
+.program-title-launch[aria-pressed=true]{border-color:#70c7b1;background:#1c554e}
+
+.surface-overlay-caption{position:absolute;left:2%;bottom:4%;background:#14283ae8;color:white;padding:5px 10px;font-weight:700;font-size:18px;max-width:75%}

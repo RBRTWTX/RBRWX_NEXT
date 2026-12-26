@@ -18,7 +18,7 @@ export { GraphicsOverlay, GraphicsControls } from '../broadcast-graphics/Graphic
 
 const dateLabel=(value:number|null)=>value?new Date(value).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):undefined;
 const qpfExpression=WPC_QPF_FILL_COLOR?.['fill-color'] as unknown[];
-const qpfKey:WeatherKey={id:'renderer.wpc.qpf',name:'Forecast rainfall',unit:'in',source:'WPC QPF renderer',bins:[]};
+const qpfKey:WeatherKey={compactBins:true,id:'renderer.wpc.qpf',name:'Forecast rainfall',unit:'in',source:'WPC QPF renderer',bins:[]};
 for(let i=2;i<qpfExpression.length-1;i+=2){
   const color=String(qpfExpression[i+1]);
   if(/^#[0-9a-f]{6}$/i.test(color)){
@@ -39,7 +39,7 @@ export function GraphicsHost({ children }: { children: ReactNode }) {
     autoTitle:true,titleOptions,weatherKeyId:programScene.weatherKeyId}:null;
   if(scene){
     if(qpf.active){scene.weatherKeyId=qpf.enabled&&qpf.snapshot.issueTime?qpfKey.id:undefined;scene.time=dateLabel(qpf.snapshot.endTime?Date.parse(qpf.snapshot.endTime):null)??qpf.snapshot.endTime??'VALID TIME UNAVAILABLE';scene.subtitle='WPC · ACCUMULATED PRECIPITATION';}
-    else if(product==='radar'||product==='satellite'){
+    else if((programScene?.contentKey==='current.radar'||programScene?.contentKey==='current.satellite')&&(product==='radar'||product==='satellite')){
       Object.assign(scene,presentation);
       if(product==='radar'&&(imagery.options.radarField??'reflectivity')==='reflectivity'){
         if(imagery.snapshot.message.includes('MRMS'))scene.weatherKeyId='noaa.nowcoast.reflectivity';
@@ -51,7 +51,7 @@ export function GraphicsHost({ children }: { children: ReactNode }) {
       if(!imagery.snapshot.time){scene.weatherKeyId=undefined;scene.legendUrl=undefined;}
       scene.time=dateLabel(imagery.snapshot.time)??'FRAME UNAVAILABLE';
       scene.subtitle=product==='radar'?(imagery.snapshot.primaryRadarId??'NWS RADAR'):'NOAA GOES';
-    }else if(product==='observations'){
+    }else if(programScene?.contentKey==='current.observations'&&product==='observations'){
       scene.title=`Current ${currentConditionTitles[weather.options.currentField]}${weather.options.currentField==='temperature'?'s':''}`;
       scene.weatherKeyId=observedKey?.id;scene.time=dateLabel(weather.snapshot.time)??'OBSERVATIONS UNAVAILABLE';scene.subtitle='NWS OBSERVATIONS';
     }

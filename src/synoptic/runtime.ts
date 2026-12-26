@@ -40,6 +40,7 @@ export class SynopticRuntime {
     if(this.map)void this.refresh();return;
    }
    this.emit({settings});
+   if(prev.background!==settings.background){this.removeChannel('background');this.emit({backgroundPayload:null});if(this.map&&product)void this.refresh();return;}
    if(prev.opacity!==settings.opacity||prev.contours!==settings.contours||prev.storm!==settings.storm||prev.labels!==settings.labels)this.apply();
   }}
  private removeChannel(channel:string){const m=this.map;if(!m)return;for(const id of this.imageIds.filter(x=>x.includes(`-${channel}-`))){if(m.getLayer(id))m.removeLayer(id);if(m.getSource(id))m.removeSource(id);}this.imageIds=this.imageIds.filter(x=>!x.includes(`-${channel}-`));}
@@ -111,7 +112,7 @@ export class SynopticRuntime {
    if(abort.signal.aborted||gen!==this.generation)return;
    let backgroundPayload:Payload|null=null;this.removeChannel('background');
    if(this.snapshot.settings.background!=='none'){
-    try{backgroundPayload=await this.background(this.snapshot.settings.background,abort.signal);if(abort.signal.aborted||gen!==this.generation)return;await this.image(backgroundPayload,abort.signal,'background');const bg=this.imageIds.find(id=>id.includes('-background-'));const main=this.imageIds.find(id=>id.includes('-weather-'))??this.layers.find(id=>map.getLayer(id));if(bg&&main)map.moveLayer(bg,main);}catch(e){if(abort.signal.aborted)return;payload={...payload,note:`${payload.note??''} · Background unavailable`};}
+    try{backgroundPayload=await this.background(this.snapshot.settings.background,abort.signal);if(abort.signal.aborted||gen!==this.generation)return;await this.image(backgroundPayload,abort.signal,'background');const bg=this.imageIds.find(id=>id.includes('-background-'));const main=this.imageIds.find(id=>id.includes('-weather-'))??this.layers.find(id=>map.getLayer(id));if(bg&&main)map.moveLayer(bg,main);}catch(e){if(abort.signal.aborted)return;payload={...payload,note:`${payload.note??''} · ${this.snapshot.settings.background==='satellite'?'GOES infrared cloud imagery':'MRMS precipitation'} unavailable: ${e instanceof Error?e.message:String(e)}`};}
    }
    if(abort.signal.aborted||gen!==this.generation)return;this.emit({payload,backgroundPayload,index,status:payload.note??'READY'});
   }catch(e){if(!abort.signal.aborted&&gen===this.generation){this.clear();this.emit({payload:null,backgroundPayload:null,status:`UNAVAILABLE · ${e instanceof Error?e.message:String(e)}`});}}

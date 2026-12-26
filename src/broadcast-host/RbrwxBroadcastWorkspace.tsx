@@ -1,4 +1,5 @@
 import {OutputDialog,OutputPreview,useOutputSettings,PROGRAM_FRAME} from './OutputSettings';
+import {SurfaceOverlayHost,SurfaceOverlayLayer,SurfaceOverlayButton} from './SurfaceOverlay';
 import {ExportStudioButton} from './ExportStudio';
 import {MapStyleLibraryButton,useMapStyleLibrary} from './MapStyleLibrary';
 import {GraphicPackageLibraryButton} from './GraphicPackageLibrary';
@@ -441,7 +442,7 @@ function OperatorWorkspace({
         <small>PREVIEW · {broadcast.previewScene?.title ?? '—'}</small>
       </div>
       <div className="topbar-status">
-        {forecast.active?<ForecastStudioButton frame={PROGRAM_FRAME}/>:<ProgramTitleButton/>}<OperatorToolsPopup onPopout={openPopout}/>
+        {forecast.active?<ForecastStudioButton frame={PROGRAM_FRAME}/>:<ProgramTitleButton/>}<SurfaceOverlayButton/><OperatorToolsPopup onPopout={openPopout}/>
         <span className={`health health--${health}`}>{healthLabel[health]}</span>
         <span>ZOOM {zoomLabel}</span>
         {popoutMessage && <span>{popoutMessage}</span>}
@@ -468,12 +469,12 @@ function OperatorWorkspace({
       </div>
       {forecast.active && <ForecastGraphicEditorStage frame={PROGRAM_FRAME} />}
       {!forecast.active&&synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
-      <ProgramTitleOverlay />
+      <SurfaceOverlayLayer/><ProgramTitleOverlay />
       {!forecast.active&&temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing />
     </OutputPreview>
 
-    <OperatorTransport onPopout={openPopout} output={<><OutputDialog settings={outputSettings} change={setOutputSettings}/><ExportStudioButton settings={outputSettings} change={setOutputSettings} map={synoptic.map} disabled={!!waiting}/></>}/>
+    <OperatorTransport onPopout={openPopout} output={<><OutputDialog settings={outputSettings} change={setOutputSettings}/><ExportStudioButton settings={outputSettings} change={setOutputSettings} map={synoptic.map} mapProfile={mapStyles.profile} disabled={!!waiting}/></>}/>
     <ContentBrowser tab={contentTab} setTab={setContentTab} dataStatus={dataStatus} mapStatus={healthMessage} temperatureStatus={temperatureAvailable?temperatureStatus:forecast.active?'Not applicable to non-map graphic':'Excluded from forecast/analysis to avoid mixing observation and valid times'} />
     <ContextDock
       mapStyles={mapStyles}
@@ -515,7 +516,7 @@ function RbrwxOperatorWorkspaceRoot() {
     <RadarOverlayProvider><CurrentWeatherHost>
       <QpfHost><GraphicsHost>
         <ForecastGraphicsHost>
-          <SynopticHost><ProgramTitleHost><OnAirProvider>
+          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost>
           <OperatorWorkspace
           basemapMode={basemapMode}
           setBasemapMode={setBasemapMode}
@@ -530,7 +531,7 @@ function RbrwxOperatorWorkspaceRoot() {
           hiddenMenuAvailable={hiddenMenuAvailable}
           setHiddenMenuAvailable={setHiddenMenuAvailable}
           />
-          </OnAirProvider></ProgramTitleHost></SynopticHost>
+          </SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
         </ForecastGraphicsHost>
       </GraphicsHost></QpfHost>
     </CurrentWeatherHost></RadarOverlayProvider>

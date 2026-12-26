@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+const port=Number(process.env.RBRWX_RENDER_PORT??1437),server=await createServer({server:{hmr:false,watch:null,host:'127.0.0.1',port,strictPort:true}});await server.listen();let browser;
+try{
+ browser=await chromium.launch({headless:true,executablePath:process.env.RBRWX_CHROMIUM||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'],proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1,localhost'}:undefined});
+ const page=await browser.newPage({ignoreHTTPSErrors:!!process.env.RBRWX_CHROMIUM,viewport:{width:1440,height:900},acceptDownloads:true});
+ const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message);});
+ const now=new Date(),time=now.toISOString(),valid=time.slice(5,7)+time.slice(8,10)+time.slice(11,13)+'Z',id='abcdef12-3456-7890-abcd-ef0123456789';
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAl0lEQVR4nO3QQREAIAzAMEA16qYNGXnQKOh1z8xdHzs6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugA7QGBfwMyCL7OXAAAAABJRU5ErkJggg==','base64');
+ const requests=[];
+ await page.route('https://api.weather.gov/products/**',async route=>{
+  const url=new URL(route.request().url());requests.push(url.pathname);
+  const data=url.pathname.endsWith('/COD')?{'@graph':[{id,wmoCollectiveId:'ASUS01',issuingOffice:'KWBC',issuanceTime:time}]}:{productText:'VALID '+valid+'\nHIGHS 1024 3499\nLOWS 1001 3097\nCOLD 3698 3499 32100\nTROF 3298 3199\nSTNRY 3198 2997'};
+  await route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
+ });
+ await page.route('https://nowcoast.noaa.gov/geoserver/**',async route=>{
+  const url=new URL(route.request().url()),layer=url.pathname.includes('satellite')?'goes_longwave_imagery':'conus_base_reflectivity_mosaic';requests.push(layer+':'+url.searchParams.get('REQUEST'));
+  if(url.searchParams.get('REQUEST')==='GetCapabilities')await route.fulfill({contentType:'text/xml',headers:{'access-control-allow-origin':'*'},body:'<WMS_Capabilities><Capability><Layer><Layer><Name>'+layer+'</Name><Dimension name="time">'+time+'</Dimension></Layer></Layer></Capability></WMS_Capabilities>'});
+  else await route.fulfill({contentType:'image/png',headers:{'access-control-allow-origin':'*'},body:png});
+ });
+ await page.goto('http://127.0.0.1:'+port+'/');
+ await page.waitForFunction(()=>/MAP READY|MAP DEGRADED/.test(document.querySelector('.topbar-status .health')?.textContent??''),null,{timeout:120000});
+ const stage=page.locator('.operator-canvas-stage'),title=stage.locator('.broadcast-title-name'),overlay=stage.locator('[data-surface-overlay]'),dialog=page.getByRole('dialog',{name:'Current surface overlay'});
+ const take=async name=>{const card=page.locator('.scene-card').filter({has:page.getByText(name,{exact:true})});await card.locator('.scene-card__add').click();await page.locator('.operator-transport__take').click();await page.locator('.rundown-card--program strong').filter({hasText:name}).waitFor();};
+ const open=async()=>{await page.getByRole('button',{name:/^SURFACE (OFF|ON)$/}).click();await dialog.waitFor();};
+ const done=()=>dialog.getByRole('button',{name:'Done',exact:true}).click();
+ await page.getByRole('button',{name:'SURFACE OFF'}).waitFor();assert.equal(await overlay.count(),0);console.log('MAP READY');
+ await open();await dialog.getByLabel('Show current surface analysis').check();await dialog.getByRole('status').filter({hasText:'WPC valid'}).waitFor({timeout:30000});await done();
+ await overlay.locator('[data-weather-object=cold]').waitFor();assert.equal(await overlay.locator('[data-weather-object=H]').count(),1);assert.equal(await title.textContent(),'Broadcast Map');
+ await open();await dialog.getByLabel('High and low pressure centers').uncheck();await done();assert.equal(await overlay.locator('[data-weather-object=H]').count(),0);assert.equal(await overlay.locator('[data-weather-object=cold]').count(),1);
+ // A new scene starts off even when another lineup instance is on.
+ console.log('OVERLAY READY');await take('National Surface Analysis');await stage.locator('[data-weather-object=cold]').waitFor();assert.equal(await overlay.count(),0);assert.equal(await page.getByRole('button',{name:/^SURFACE (ON|OFF)$/}).count(),0);
+ await page.getByRole('button',{name:/^Scene settings/}).click();
+ const controls=page.getByRole('dialog',{name:'Control center'});await controls.getByRole('button',{name:'Copy WPC objects for manual refinement'}).click();await controls.getByRole('button',{name:'Close control center'}).click();
+ console.log('MANUAL SURFACE COPIED');
+ await take('Fronts + Cloud Cover');await stage.locator('[data-weather-key="noaa.nowcoast.infrared"]').waitFor({timeout:25000}).catch(async e=>{console.error('COMBINED',requests,await page.locator('.content-browser__feed').textContent(),await stage.locator('.broadcast-title').textContent());throw e;});assert.equal(await stage.locator('[data-weather-key="noaa.nowcoast.reflectivity"]').count(),0);assert.ok(requests.includes('goes_longwave_imagery:GetMap'));
+ assert.equal(await title.textContent(),'Fronts + Cloud Cover');
+ await take('Fronts + Precipitation');await stage.locator('[data-weather-key="noaa.nowcoast.reflectivity"]').waitFor({timeout:45000});assert.ok(requests.includes('conus_base_reflectivity_mosaic:GetMap'));
+ await take('Broadcast Map');await page.getByRole('button',{name:'SURFACE OFF'}).waitFor();assert.equal(await title.textContent(),'Broadcast Map');assert.equal(await stage.locator('[data-weather-key]').count(),0);
+ await open();await dialog.getByLabel('Show current surface analysis').check();await dialog.getByRole('status').filter({hasText:'Operator-edited surface analysis'}).waitFor();assert.ok((await dialog.getByRole('combobox',{name:'Surface source'}).locator('option').allTextContents()).some(t=>t.includes('National Surface Analysis')));await done();await overlay.locator('[data-weather-object=cold]').waitFor();assert.equal(await overlay.locator('[data-weather-object=cold]').count(),1);
+ const livePath=await overlay.locator('[data-weather-object=cold] path').first().getAttribute('d');
+ await page.getByRole('button',{name:'EXPORT PNG',exact:true}).click();
+ const studio=page.getByRole('dialog',{name:'Export Studio'});await studio.getByRole('button',{name:'Zoom export map in'}).waitFor({timeout:30000});
+ await studio.getByRole('button',{name:/Square/}).click();const ex=studio.locator('.export-live-map');await ex.locator('[data-weather-object=cold]').waitFor({timeout:30000});
+ const path=ex.locator('[data-weather-object=cold] path').first(),initialPath=await path.getAttribute('d');
+ await studio.getByRole('button',{name:'Zoom export map in'}).click();await page.waitForFunction(old=>document.querySelector('.export-live-map [data-weather-object=cold] path')?.getAttribute('d')!==old,initialPath);
+ assert.equal(await overlay.locator('[data-weather-object=cold] path').first().getAttribute('d'),livePath);
+ await studio.getByLabel('Additional current surface objects').uncheck();assert.equal(await ex.locator('[data-weather-object=cold]').count(),0);assert.equal(await overlay.locator('[data-weather-object=cold]').count(),1);
+ await studio.getByLabel('Additional current surface objects').check();await ex.locator('[data-weather-object=cold]').waitFor();
+ await studio.getByRole('button',{name:'Close',exact:true}).click();
+ await take('Right Now');assert.equal(await page.getByRole('button',{name:/^SURFACE (ON|OFF)$/}).count(),0);assert.equal(await overlay.count(),0);
+ assert.deepEqual(errors,[]);console.log('PASS: off by default, official WPC objects, component toggles, combined GOES and MRMS imagery, title/key isolation, independent geographic export reprojection, graphic exclusion.');
+}finally{await browser?.close();await server.close();}

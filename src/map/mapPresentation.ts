@@ -30,12 +30,23 @@ export function scaleMapValue(value:unknown,factor:number):unknown{
 type Property={id:string;type:'layout'|'paint';name:string;value:unknown};
 export function mapPresentationProperties(profile:MapPresentation):Property[]{
  const list:Property[]=[];
+ const zoomScale=(value:unknown,fn:(z:number)=>number):unknown=>{
+  if(Array.isArray(value)&&value[0]==='interpolate'&&Array.isArray(value[2])&&value[2][0]==='zoom')return value.map((v,i)=>i>=4&&i%2===0&&typeof v==='number'?Math.round(v*fn(Number(value[i-1]))*100)/100:v);
+  return value;
+ };
+ const interpolate=(fn:(z:number)=>number)=>['interpolate',['linear'],['zoom'],3,fn(3),5,fn(5),7,fn(7),9,fn(9),12,fn(12),16,fn(16)];
+ const zoomOpacity=(id:string,value:unknown)=>list.push({id,type:'paint',name:'line-opacity',value});
+
  const add=(layer:LayerSpecification,kind:'layout'|'paint',name:string,factor:number)=>{
   const v=(layer as unknown as Record<string,Record<string,unknown>>)[kind]?.[name];if(v!==undefined)list.push({id:layer.id,type:kind,name,value:scaleMapValue(v,factor)});
  };
  for(const layer of broadcastMapStyle.layers){
   const id=layer.id;
-  if(id.startsWith('rbrwx-road-')&&layer.type==='line')add(layer,'paint','line-width',profile.roads);
+  if(id.startsWith('rbrwx-road-')&&layer.type==='line'){
+   const minor=!id.includes('motorway');
+   const base=layer.paint?.['line-width'];if(base!==undefined)list.push({id,type:'paint',name:'line-width',value:zoomScale(base,z=>profile.roads*(z<6?.55:z<9?.72:z<12?.9:1))});
+   zoomOpacity(id,interpolate(z=>minor?(z<5?0:z<7?.32:z<9?.65:z<12?.85:1):(z<5?.42:z<7?.62:z<9?.84:1)));
+  }
   if(id.startsWith('rbrwx-road-name-')){add(layer,'layout','text-size',profile.roadText);add(layer,'layout','symbol-spacing',1/profile.density);add(layer,'paint','text-halo-width',profile.halo);}
   if(id.startsWith('rbrwx-shield-')||id==='rbrwx-route-ref-texas'){
    add(layer,'layout','text-size',profile.shields);add(layer,'layout','icon-size',profile.shields);
@@ -43,12 +54,12 @@ export function mapPresentationProperties(profile:MapPresentation):Property[]{
   }
   if(id.startsWith('rbrwx-city-')||id==='rbrwx-state-label'||id==='rbrwx-county-label'){
    const factor=id.startsWith('rbrwx-city-')?profile.cities:id==='rbrwx-state-label'?Math.min(profile.cities,1.5):Math.min(profile.cities,1.7);
-   add(layer,'layout','text-size',factor);add(layer,'layout','text-padding',1/profile.density);
+   const base=(layer as unknown as {layout?:Record<string,unknown>}).layout?.['text-size'];if(base!==undefined)list.push({id,type:'layout',name:'text-size',value:zoomScale(base,z=>factor*(z<5?.75:z<7?.86:1))});add(layer,'layout','text-padding',1/profile.density);
    add(layer,'paint','text-halo-width',profile.halo);
    list.push({id,type:'layout',name:'text-transform',value:profile.caps?'uppercase':'none'});
    if(id.startsWith('rbrwx-city-'))list.push({id,type:'paint',name:'text-color',value:profile.cityColor});
   }
-  if(id==='rbrwx-county-boundary'){add(layer,'paint','line-width',profile.counties);list.push({id,type:'paint',name:'line-color',value:profile.countyColor},{id,type:'paint',name:'line-dasharray',value:profile.countySolid?[1,0]:[3,1.5]});}
+  if(id==='rbrwx-county-boundary'){const base=(layer as unknown as {paint?:Record<string,unknown>}).paint?.['line-width'];if(base!==undefined)list.push({id,type:'paint',name:'line-width',value:zoomScale(base,z=>profile.counties*(z<5?.4:z<8?.65:1))});zoomOpacity(id,interpolate(z=>z<5?.23:z<7?.46:z<9?.72:1));list.push({id,type:'paint',name:'line-color',value:profile.countyColor},{id,type:'paint',name:'line-dasharray',value:profile.countySolid?[1,0]:[3,1.5]});}
   if(id.startsWith('rbrwx-state-boundary'))add(layer,'paint','line-width',profile.states);
  }
  // Weather-owned temperature layers are attached after the basemap; use the
@@ -56,7 +67,7 @@ export function mapPresentationProperties(profile:MapPresentation):Property[]{
  for(const [id,base] of [
   ['rbrwx-overlay-temperature-labels',['interpolate',['linear'],['zoom'],3,13,7,16,10,19,14,22]],
   ['rbrwx-current-observation-labels',['interpolate',['linear'],['zoom'],4,11,7,14,10,17,13,19]],
- ] as const)list.push({id,type:'layout',name:'text-size',value:scaleMapValue(base,profile.temperature)});
+ ] as const)list.push({id,type:'layout',name:'text-size',value:zoomScale(base,z=>profile.temperature*(z<5?.78:z<8?.88:1))});
  return list;
 }
 export function applyMapPresentation(map:WeatherMap,profile:MapPresentation){

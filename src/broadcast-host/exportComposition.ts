@@ -1,4 +1,5 @@
 import type {Map as WeatherMap} from 'maplibre-gl';
+import {exportMapImage,type ExportMapDocument} from './ExportMap';
 import type {ProgramTitleView} from './ProgramTitle';
 import type {LegendAppearance,LegendContent} from '../broadcast-graphics/keys/LegendLayout';
 import type {BarAppearance} from '../broadcast-graphics/barStyles';
@@ -12,7 +13,7 @@ export interface ExportLayer extends ExportBox{
  text?:string;time?:string;subtitle?:string;appearance?:BarAppearance;legend?:LegendContent;legendAppearance?:LegendAppearance;src?:string;html?:string;
  autoLegend?:boolean;
 }
-export interface CapturedExport {markup:string;layers:ExportLayer[];attribution:string;hasMap:boolean}
+export interface CapturedExport {markup:string;layers:ExportLayer[];attribution:string;hasMap:boolean;mapDocument?:ExportMapDocument}
 const finite=(v:number,fallback:number)=>Number.isFinite(v)?v:fallback;
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v));
 export function clampExportBox<T extends ExportBox>(box:T):T{
@@ -60,7 +61,7 @@ function prefixSvgIds(node:HTMLElement){
 }
 /** Snapshot the currently rendered geographic frame; do not touch the live map
  * camera, program dimensions, provider, title, or underlying scene document. */
-export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null):Promise<CapturedExport>{
+export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,mapDocument?:ExportMapDocument):Promise<CapturedExport>{
  const hasMap=!stage.querySelector('.operator-map-layer--behind-graphic');
  const bounds=stage.getBoundingClientRect();
  const clone=stage.cloneNode(true) as HTMLElement;
@@ -82,18 +83,21 @@ export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null)
  }
  const attribution=stage.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim()??'';
  clone.querySelectorAll('.program-title-layer,.forecast-graphic-stage,.maplibregl-control-container,.map-title-card').forEach(e=>e.remove());
- const mapImage=hasMap&&map?await captureMap(map):null;
- if(hasMap&&!mapImage)throw Error('Program map is not ready.');
+ if(mapDocument)clone.querySelectorAll('.operator-map-layer,.synoptic-objects,.surface-overlay-layer,.onair-drawing,.onair-timings,.onair-tool-hint').forEach(e=>e.remove());
+ const mapImage=hasMap&&map&&!mapDocument?await captureMap(map):null;
+ if(hasMap&&!mapImage&&!mapDocument)throw Error('Program map is not ready.');
  clone.querySelectorAll('canvas').forEach(canvas=>{if(!mapImage){canvas.remove();return;}const i=document.createElement('img');i.src=mapImage;i.className=canvas.className;i.alt='';i.style.cssText=canvas.style.cssText;i.style.width='100%';i.style.height='100%';canvas.replaceWith(i);});
  if(!hasMap)clone.querySelector('.operator-map-layer')?.remove();
  const crawls=stage.querySelectorAll<HTMLElement>('.ewx-alert-crawl,.wxg-crawl');
  clone.querySelectorAll<HTMLElement>('.ewx-alert-crawl,.wxg-crawl').forEach((e,i)=>{if(crawls[i])e.style.transform=getComputedStyle(crawls[i]).transform;e.style.animation='none';});
  prefixSvgIds(clone);passiveMarkup(clone);
- return {markup:clone.innerHTML,layers,attribution,hasMap};
+ return {markup:clone.innerHTML,layers,attribution,hasMap,mapDocument};
 }
-export async function renderExportStage(stage:HTMLElement,width:number,height:number):Promise<Blob>{
+export async function renderExportStage(stage:HTMLElement,width:number,height:number,map?:WeatherMap|null):Promise<Blob>{
  const host=document.createElement('div');host.className='rbrwx-broadcast-workspace';host.style.cssText=`position:fixed;left:-100000px;top:0;width:${width}px;height:${height}px;pointer-events:none`;
+ const mapImage=map?await exportMapImage(map):null;
  const clone=stage.cloneNode(true) as HTMLElement;
+ if(mapImage){const root=clone.querySelector('.export-map-container');if(!root)throw Error('Export map canvas missing');const image=document.createElement('img');image.src=mapImage;image.alt='';image.style.cssText='width:100%;height:100%;display:block';root.replaceChildren(image);}
  Object.assign(clone.style,{left:'0px',top:'0px',width:width+'px',height:height+'px',transform:'none',margin:'0',border:'0',outline:'none'});
  clone.querySelectorAll('[data-export-selected]').forEach(el=>el.removeAttribute('data-export-selected'));
  clone.querySelectorAll('.export-selection').forEach(el=>el.remove());

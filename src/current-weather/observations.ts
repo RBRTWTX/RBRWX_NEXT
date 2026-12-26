@@ -45,7 +45,7 @@ async function json(url: string, signal: AbortSignal): Promise<RecordValue> {
 }
 
 export function observationStationCap(zoom: number): number {
-  return Math.round(clamp(10 * Math.pow(2, (zoom - 4) * .48), 12, 96));
+  return Math.round(clamp(16 * Math.pow(2, (zoom - 4) * .39), 18, 96));
 }
 
 export function observationSamplePoints(view: ObservationViewport): Array<[number, number]> {

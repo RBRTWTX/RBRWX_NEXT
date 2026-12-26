@@ -21,7 +21,7 @@ export function resolveLegendLayout(value:LegendAppearance,content:LegendContent
  if(value.layout!=='auto')return value.layout;
  if(content.series?.length)return 'multiple';
  if(content.url|| (content.categories?.length??0)>7)return 'floating';
- if(content.key&&!content.key.gradient&&content.key.bins.length<=40&&content.key.bins.length>12)return 'multiple';
+ if(content.key&&!content.key.compactBins&&!content.key.gradient&&content.key.bins.length<=40&&content.key.bins.length>12)return 'multiple';
  return 'horizontal';
 }
 export function legendVariables(appearance:LegendAppearance):CSSProperties{return {'--legend-scale':appearance.size,'--legend-strip-scale':appearance.strip,'--legend-width':appearance.width+'%'} as CSSProperties;}
@@ -30,7 +30,7 @@ export function legendVariables(appearance:LegendAppearance):CSSProperties{retur
  * on a continuous scale when space is limited, but the scale itself is intact. */
 function ContinuousScale({value,vertical,appearance}:{value:WeatherKey;vertical:boolean;appearance:LegendAppearance}){
  const ref=useRef<HTMLDivElement>(null),[{extent,font},setMeasure]=useState({extent:1000,font:22});
- const ticks=value.gradient?(value.ticks??[]):value.bins.flatMap((bin,index)=>bin.display?[{label:bin.display,position:index/(Math.max(1,value.bins.length-1))*100}]:[]);
+ const ticks=value.gradient?(value.ticks??[]):value.bins.flatMap((bin,index)=>bin.display?[{label:bin.display,position:value.compactBins?(index+.5)/value.bins.length*100:index/(Math.max(1,value.bins.length-1))*100}]:[]);
  useLayoutEffect(()=>{const n=ref.current;if(!n)return;const update=()=>setMeasure({extent:vertical?n.clientHeight:n.clientWidth,font:parseFloat(getComputedStyle(n).fontSize)||22});update();const observer=new ResizeObserver(update);observer.observe(n);return()=>observer.disconnect();},[vertical,appearance.size]);
  const visible=ticks;
  const picked:typeof ticks=[];let edge=-Infinity;
@@ -41,7 +41,7 @@ function ContinuousScale({value,vertical,appearance}:{value:WeatherKey;vertical:
    if(x-w/2>edge+5){picked.push(t);edge=x+w/2;}
  }
  return <div className={"broadcast-scale"+(vertical?" broadcast-scale--vertical":"")} ref={ref}>
-  <div className="broadcast-scale-colors" style={value.gradient?{background:vertical?value.gradient.replace(/to right|90deg/g,"to bottom"):value.gradient}:undefined}>{!value.gradient&&value.bins.map((bin,i)=><i key={i} style={{background:binColor(bin)}}/>)}</div>
+  <div className="broadcast-scale-colors" style={value.gradient?{background:vertical?value.gradient.replace(/to right|90deg/g,"to bottom"):value.gradient}:undefined}>{!value.gradient&&value.bins.map((bin,i)=><i key={i} title={bin.label} style={{background:binColor(bin)}}/>)}</div>
   {!!picked.length&&<div className="broadcast-scale-ticks">{picked.map((tick,i)=><span key={tick.position+':'+i} style={vertical?{top:tick.position+'%',transform:tick.position<1?'none':tick.position>99?'translateY(-100%)':'translateY(-50%)'}:{left:tick.position+'%',transform:tick.position<1?'none':tick.position>99?'translateX(-100%)':undefined}}>{tick.label}</span>)}</div>}
  </div>;
 }
@@ -49,7 +49,7 @@ function ServiceKey({url,label}:{url:string;label:string}){const[failed,setFaile
 export function BroadcastLegend({content,appearance=DEFAULT_LEGEND,standalone=false}:{content:LegendContent;appearance?:LegendAppearance;standalone?:boolean}){
  const mode=resolveLegendLayout(appearance,content),key=content.key;
  if(content.series?.length)return <div className={`broadcast-legend broadcast-multi-key broadcast-legend--${mode}${standalone?' broadcast-legend--standalone':''}`} data-legend-layout={mode} style={legendVariables(appearance)}>{content.series.map((child,i)=><BroadcastLegend key={i} content={child} appearance={{...appearance,layout:mode==='vertical'?'vertical':'horizontal'}}/>)}</div>;
- const continuous=!!key&&(!!key.gradient||key.bins.length>40);
+ const continuous=!!key&&(!!key.gradient||key.bins.length>40||!!key.compactBins&&(mode==='horizontal'||mode==='floating'||mode==='vertical'));
  const categories=key&&!continuous?key.bins.map(b=>({color:binColor(b),label:b.display||b.label})):content.categories;
  if(!key&&!categories?.length&&!content.url)return null;
  const title=key?[(key.shortName??key.name),key.unit].filter(Boolean).join(' · '):content.label;
