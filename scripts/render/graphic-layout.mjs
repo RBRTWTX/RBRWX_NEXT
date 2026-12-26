@@ -48,5 +48,15 @@ try{
  // Real export path, not merely a resized screenshot.
  await page.getByRole('button',{name:'EXPORT PNG',exact:true}).click();await popup.locator('.export-composition').waitFor();await popup.getByRole('button',{name:/Tall/}).click();await popup.getByRole('button',{name:'Objects & layout'}).click();await popup.getByRole('button',{name:/Text box/}).first().click();await popup.getByRole('textbox',{name:'Export forecast text'}).fill('OUTPUT ONLY');await popup.locator('.export-composition').getByText('OUTPUT ONLY',{exact:true}).waitFor();assert.equal(await stage.getByText('OUTPUT ONLY',{exact:true}).count(),0);
  const download=page.waitForEvent('download',{timeout:30000});await popup.getByRole('button',{name:'Save PNG',exact:true}).click();const png=await download;await png.saveAs(path.join(out,'blank-custom-tall.png'));const bytes=fs.readFileSync(path.join(out,'blank-custom-tall.png'));assert.equal(bytes.readUInt32BE(16),1080);assert.equal(bytes.readUInt32BE(20),1920);
+ // The same standalone graphic can be placed in an editorial/social document.
+ await popup.getByRole('button',{name:'Post layouts',exact:true}).click();await popup.getByRole('button',{name:/^Media above/}).click();
+ await popup.getByRole('textbox',{name:'Post headline'}).fill('Graphic notes');await popup.getByRole('textbox',{name:'Post summary'}).fill('Standalone graphic, optional editorial details.');
+ const media=popup.locator('.export-media-panel'),panel=popup.locator('[data-export-details]');
+ const bounds=async l=>l.evaluate(n=>({top:n.offsetTop,height:n.offsetHeight,width:n.offsetWidth}));
+ const m=await bounds(media),d=await bounds(panel);assert.ok(m.top+m.height<d.top);assert.ok(m.height<1920);
+ assert.equal(await popup.locator('.export-map-container').count(),0);assert.equal(await popup.locator('.export-composition .forecast-graphic-stage').count(),1);
+ assert.equal(await stage.getByText('Graphic notes',{exact:true}).count(),0);
+ const postDownload=page.waitForEvent('download',{timeout:30000});await popup.getByRole('button',{name:'Save PNG',exact:true}).click();const postPng=await postDownload;await postPng.saveAs(path.join(out,'blank-custom-post-tall.png'));const postBytes=fs.readFileSync(path.join(out,'blank-custom-post-tall.png'));assert.equal(postBytes.readUInt32BE(16),1080);assert.equal(postBytes.readUInt32BE(20),1920);
+ console.log('PASS standalone graphic in editorial page, no map or live mutation');
  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'graphic-layout.json'),JSON.stringify(results,null,2));console.log('PASS',results.length,'graphic scenes × formats, no clipping or map titles; station fallback, popup editing/assets, real PNG.');
 }finally{await browser?.close();await server.close();}

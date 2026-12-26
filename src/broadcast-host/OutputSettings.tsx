@@ -85,7 +85,8 @@ export async function saveProgramPng(blob:Blob):Promise<string>{
 export async function encodeOutputPng(node:HTMLElement,width:number,height:number):Promise<Blob>{
  await document.fonts.ready;
  const {toBlob}=await import('html-to-image');
- const blob=await toBlob(node,{width,height,canvasWidth:width,canvasHeight:height,pixelRatio:1,skipFonts:true,backgroundColor:'#101b20',style:{transform:'none',outline:'none'}});
+ const background=getComputedStyle(node).backgroundColor;
+ const blob=await toBlob(node,{width,height,canvasWidth:width,canvasHeight:height,pixelRatio:1,skipFonts:true,backgroundColor:background==='transparent'||background==='rgba(0, 0, 0, 0)'?'#101b20':background,style:{transform:'none',outline:'none'}});
  if(!blob?.size)throw Error('PNG encoder returned no image');
  return blob;
 }

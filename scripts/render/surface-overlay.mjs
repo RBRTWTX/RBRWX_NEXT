@@ -36,6 +36,20 @@ try{
  console.log('MANUAL SURFACE COPIED');
  await take('Fronts + Cloud Cover');await stage.locator('[data-weather-key="noaa.nowcoast.infrared"]').waitFor({timeout:25000}).catch(async e=>{console.error('COMBINED',requests,await page.locator('.content-browser__feed').textContent(),await stage.locator('.broadcast-title').textContent());throw e;});assert.equal(await stage.locator('[data-weather-key="noaa.nowcoast.reflectivity"]').count(),0);assert.ok(requests.includes('goes_longwave_imagery:GetMap'));
  assert.equal(await title.textContent(),'Fronts + Cloud Cover');
+ // Combined imagery uses the correct attached key in the export stage, even
+ // when the operator has a stale manual reflectivity selection in the program.
+ await page.getByRole('button',{name:'TITLE KEY',exact:true}).click();
+ const keyDialog=page.getByRole('dialog',{name:'Title key editor'});
+ await keyDialog.getByRole('button',{name:'Weather key library',exact:true}).click();
+ await keyDialog.getByRole('textbox',{name:'Search weather keys'}).fill('reflectivity');
+ const wrong=keyDialog.getByRole('button',{name:/MRMS|base reflectivity/i}).first();
+ await wrong.click();await keyDialog.getByRole('button',{name:'Done',exact:true}).click();
+ await page.getByRole('button',{name:'EXPORT PNG',exact:true}).click();
+ const combinedExport=page.getByRole('dialog',{name:'Export Studio'});
+ await combinedExport.locator('[data-export-id="program-title"] [data-weather-key="noaa.nowcoast.infrared"]').waitFor({timeout:30000});
+ assert.equal(await combinedExport.locator('.export-element--legend').count(),0);assert.equal(await combinedExport.locator('.export-composition [data-weather-key="noaa.nowcoast.reflectivity"]').count(),0);
+ await combinedExport.getByRole('button',{name:'Close',exact:true}).click();
+
  await take('Fronts + Precipitation');await stage.locator('[data-weather-key="noaa.nowcoast.reflectivity"]').waitFor({timeout:45000});assert.ok(requests.includes('conus_base_reflectivity_mosaic:GetMap'));
  await take('Broadcast Map');await page.getByRole('button',{name:'SURFACE OFF'}).waitFor();assert.equal(await title.textContent(),'Broadcast Map');assert.equal(await stage.locator('[data-weather-key]').count(),0);
  await open();await dialog.getByLabel('Show current surface analysis').check();await dialog.getByRole('status').filter({hasText:'Operator-edited surface analysis'}).waitFor();assert.ok((await dialog.getByRole('combobox',{name:'Surface source'}).locator('option').allTextContents()).some(t=>t.includes('National Surface Analysis')));await done();await overlay.locator('[data-weather-object=cold]').waitFor();assert.equal(await overlay.locator('[data-weather-object=cold]').count(),1);

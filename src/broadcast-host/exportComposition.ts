@@ -3,7 +3,7 @@ import {exportMapImage,type ExportMapDocument} from './ExportMap';
 import type {ProgramTitleView} from './ProgramTitle';
 import type {LegendAppearance,LegendContent} from '../broadcast-graphics/keys/LegendLayout';
 import type {BarAppearance} from '../broadcast-graphics/barStyles';
-import {resolveLegendLayout,DEFAULT_LEGEND} from '../broadcast-graphics/keys/LegendLayout';
+import {DEFAULT_LEGEND} from '../broadcast-graphics/keys/LegendLayout';
 import {passiveMarkup} from './ProgramMirror';
 import {captureMap,PROGRAM_FRAME,encodeOutputPng} from './OutputSettings';
 
@@ -13,7 +13,7 @@ export interface ExportLayer extends ExportBox{
  text?:string;time?:string;subtitle?:string;appearance?:BarAppearance;legend?:LegendContent;legendAppearance?:LegendAppearance;src?:string;html?:string;
  autoLegend?:boolean;
 }
-export interface CapturedExport {markup:string;layers:ExportLayer[];attribution:string;hasMap:boolean;mapDocument?:ExportMapDocument}
+export interface CapturedExport {markup:string;layers:ExportLayer[];attribution:string;temperatureCredit:string;hasMap:boolean;mapDocument?:ExportMapDocument}
 const finite=(v:number,fallback:number)=>Number.isFinite(v)?v:fallback;
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v));
 export function clampExportBox<T extends ExportBox>(box:T):T{
@@ -25,25 +25,26 @@ export function mapCrop(frame:{width:number;height:number},fit:'cover'|'contain'
  const w=PROGRAM_FRAME.width*ratio,h=PROGRAM_FRAME.height*ratio;
  return {width:w,height:h,left:(frame.width-w)/2+(w>frame.width?(w-frame.width)*x/200:0),top:(frame.height-h)/2+(h>frame.height?(h-frame.height)*y/200:0),ratio};
 }
+/** The live title and legend are one composition object, including its time and subtitle.
+ * A weather key is only independent when the operator explicitly detaches or adds one. */
 export function titleLayers(view:ProgramTitleView):ExportLayer[]{
- const title:ExportLayer={id:'program-title',name:'Program title',kind:'title',x:view.box.x,y:view.box.y,w:view.box.width,h:10,font:view.box.fontScale??1,text:view.title,time:view.time,subtitle:view.subtitle,appearance:view.appearance};
- const out=[clampExportBox(title)];
- if(view.legend){
-  const mode=resolveLegendLayout(view.legendAppearance,view.legend),floating=mode==='vertical'||mode==='floating';
-  out.push(clampExportBox({id:'program-legend',name:'Weather key',kind:'legend',x:floating?100-view.box.x-view.legendAppearance.width:view.box.x,y:view.box.y+11,w:floating?view.legendAppearance.width:view.box.width,h:8,font:1,legend:view.legend,legendAppearance:view.legendAppearance,autoLegend:true}));
- }
- return out;
+ return [clampExportBox({id:'program-title',name:'Program title & weather key',kind:'title',x:view.box.x,y:view.box.y,w:view.box.width,h:10,font:view.box.fontScale??1,text:view.title,time:view.time,subtitle:view.subtitle,appearance:view.appearance,legend:view.legend,legendAppearance:view.legendAppearance})];
 }
-export function layerBox(layer:ExportLayer,layers:ExportLayer[],frame:{width:number;height:number}):ExportBox{
- if(layer.kind==='legend'&&layer.autoLegend){
-  const title=layers.find(x=>x.id==='program-title');
-  if(title){
-   // Intrinsic title height tracks logical output width, never the preview scale.
-   const titlePixels=clamp((title.w/100*frame.width)*.065*title.font,56,155);
-   return clampExportBox({...layer,y:title.y+titlePixels/frame.height*100+.5});
-  }
- }
+export function layerBox(layer:ExportLayer,_layers:ExportLayer[],_frame:{width:number;height:number}):ExportBox{
  return clampExportBox(layer);
+}
+/** Remove editing state before the DOM is placed in the PNG encoder. Intentional
+ * title borders/swatches are retained; selection outlines never enter the image. */
+export function cleanExportMarkup(root:HTMLElement){
+ const all=[root,...root.querySelectorAll<HTMLElement>('*')];
+ for(const node of all){
+  const selected=node.hasAttribute('data-export-selected')||node.classList.contains('forecast-object--selected')||node.classList.contains('is-selected');
+  node.removeAttribute('data-export-selected');
+  node.classList.remove('forecast-object--selected','is-selected');
+  if(selected){node.style.outline='none';node.style.outlineOffset='0';}
+ }
+ root.querySelectorAll('.export-selection,.export-editor-outline,.export-safe-guides,.wx-edge,.forecast-resize-handle,.forecast-inline-controls,.wx-inline-controls').forEach(n=>n.remove());
+ passiveMarkup(root);
 }
 export function newExportLayer(kind:ExportLayer['kind'],id=crypto.randomUUID()):ExportLayer{
  const base:ExportLayer={id,name:kind==='bar'?'Lower third':kind==='image'?'Image':kind==='legend'?'Weather key':kind==='title'?'Title':kind==='icon'?'Symbol':'Text',kind,x:8,y:72,w:45,h:10,font:1,color:'#ffffff',background:kind==='bar'?'#102a46':'transparent'};
@@ -82,7 +83,8 @@ export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,
   copy.remove();
  }
  const attribution=stage.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim()??'';
- clone.querySelectorAll('.program-title-layer,.forecast-graphic-stage,.maplibregl-control-container,.map-title-card').forEach(e=>e.remove());
+ const temperatureCredit=stage.querySelector('.observed-temp-credit')?.textContent?.trim()??'';
+ clone.querySelectorAll('.program-title-layer,.forecast-graphic-stage,.maplibregl-control-container,.map-title-card,.observed-temp-credit').forEach(e=>e.remove());
  if(mapDocument)clone.querySelectorAll('.operator-map-layer,.synoptic-objects,.surface-overlay-layer,.onair-drawing,.onair-timings,.onair-tool-hint').forEach(e=>e.remove());
  const mapImage=hasMap&&map&&!mapDocument?await captureMap(map):null;
  if(hasMap&&!mapImage&&!mapDocument)throw Error('Program map is not ready.');
@@ -90,8 +92,8 @@ export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,
  if(!hasMap)clone.querySelector('.operator-map-layer')?.remove();
  const crawls=stage.querySelectorAll<HTMLElement>('.ewx-alert-crawl,.wxg-crawl');
  clone.querySelectorAll<HTMLElement>('.ewx-alert-crawl,.wxg-crawl').forEach((e,i)=>{if(crawls[i])e.style.transform=getComputedStyle(crawls[i]).transform;e.style.animation='none';});
- prefixSvgIds(clone);passiveMarkup(clone);
- return {markup:clone.innerHTML,layers,attribution,hasMap,mapDocument};
+ prefixSvgIds(clone);cleanExportMarkup(clone);
+ return {markup:clone.innerHTML,layers,attribution,temperatureCredit,hasMap,mapDocument};
 }
 export async function renderExportStage(stage:HTMLElement,width:number,height:number,map?:WeatherMap|null):Promise<Blob>{
  const host=document.createElement('div');host.className='rbrwx-broadcast-workspace';host.style.cssText=`position:fixed;left:-100000px;top:0;width:${width}px;height:${height}px;pointer-events:none`;
@@ -99,9 +101,7 @@ export async function renderExportStage(stage:HTMLElement,width:number,height:nu
  const clone=stage.cloneNode(true) as HTMLElement;
  if(mapImage){const root=clone.querySelector('.export-map-container');if(!root)throw Error('Export map canvas missing');const image=document.createElement('img');image.src=mapImage;image.alt='';image.style.cssText='width:100%;height:100%;display:block';root.replaceChildren(image);}
  Object.assign(clone.style,{left:'0px',top:'0px',width:width+'px',height:height+'px',transform:'none',margin:'0',border:'0',outline:'none'});
- clone.querySelectorAll('[data-export-selected]').forEach(el=>el.removeAttribute('data-export-selected'));
- clone.querySelectorAll('.export-selection').forEach(el=>el.remove());
- passiveMarkup(clone);host.append(clone);document.body.append(host);
+ prefixSvgIds(clone);cleanExportMarkup(clone);host.append(clone);document.body.append(host);
  try{
   await Promise.all([...clone.querySelectorAll('img')].filter(i=>i.src).map(i=>i.decode().catch(()=>{throw Error('An image could not be loaded. Remove the affected image or refresh the export.');})));
   return await encodeOutputPng(clone,width,height);

@@ -18,7 +18,6 @@
 .export-element-text{padding:.2em .35em;font-size:calc(clamp(15px,7cqw,110px)*var(--export-font-scale,1));font-weight:800;line-height:1.1;white-space:pre-wrap;overflow-wrap:anywhere}
 .export-element--icon .export-element-text{font-size:calc(clamp(24px,45cqw,185px)*var(--export-font-scale,1))}
 .export-markup{width:100%;height:100%;pointer-events:none}
-.export-element[data-export-selected=true],.export-composition .forecast-object[data-export-selected=true]{outline:3px solid #69dbff;outline-offset:2px}
 .export-composition .forecast-object--static{pointer-events:auto;cursor:move}
 .export-attribution{position:absolute;z-index:15;bottom:.65%;right:.8%;max-width:96%;font:600 clamp(12px,.72cqw,18px)/1.15 Arial;color:#f0f5fc;background:#152636d9;padding:.3em .65em;border-radius:.3em;pointer-events:none}
 .export-inspector{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:5px 8px 12px 6px}
@@ -41,3 +40,50 @@
 .export-inspector label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
 .export-inspector input[type=checkbox]{width:auto}
 .export-surface-caption{position:absolute;left:2%;bottom:3%;z-index:3;background:#132938db;color:white;padding:.4em .7em;font-size:clamp(13px,1.3cqw,22px);pointer-events:none}
+
+/* Editorial output is composed on the real logical frame, not the preview scale. */
+.export-composition .export-media-panel{position:absolute;overflow:hidden;container-type:inline-size;isolation:isolate;background:#101b20;z-index:0}
+.export-composition--post{background:#10283c}
+.export-composition--paper{background:#e9edf1}
+.export-composition--dark{background:#111921}
+.export-composition--post .export-media-panel{box-shadow:0 0 0 1px #849bb0,0 8px 18px #0003}
+.export-element--title .broadcast-title-detail>.broadcast-legend--floating,.export-element--title .broadcast-title-detail>.broadcast-legend--vertical{position:static;top:auto;right:auto;width:100%;max-width:100%;box-shadow:none;border:0;background:transparent;padding:0;flex:1 1 100%}
+.export-element--title .broadcast-title-detail{min-height:1.7cqw;box-sizing:border-box}
+.export-element--title .broadcast-title{position:relative}
+.export-preview-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.export-preview-heading .export-preview-controls button{padding:4px 7px;font-size:11px}
+.export-editor-outline{position:absolute;z-index:20;border:1px solid #6bd6ff;box-shadow:0 0 0 1px #051724;pointer-events:none;box-sizing:border-box}
+.export-safe-guides{position:absolute;z-index:21;pointer-events:none;box-sizing:border-box}
+.export-safe-guides>div{position:absolute;border:1px dashed #ffe36a;box-shadow:0 0 0 1px #0008}
+.export-social-sizes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex-shrink:0}
+.export-social-sizes button{display:grid;text-align:left;gap:2px}
+.export-layout-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex-shrink:0}
+.export-layout-presets button{display:grid;gap:6px;text-align:left;min-width:0;align-content:start;padding:8px}
+.export-layout-presets small{display:block;margin-top:3px}
+.export-layout-sample{height:46px;border:1px solid #7694aa;background:#14263a;display:flex;gap:3px;padding:3px;box-sizing:border-box}
+.export-layout-sample i{background:#56776f;flex:3;min-height:0;min-width:0}
+.export-layout-sample b{background:repeating-linear-gradient(0deg,#7b9bac 0 2px,transparent 2px 8px),#213950;flex:2;min-width:0}
+.export-layout-sample--as-is b{display:none}
+.export-layout-sample--map-right{flex-direction:row-reverse}
+.export-layout-sample--map-top,.export-layout-sample--report{flex-direction:column}
+.export-layout-sample--map-bottom{flex-direction:column-reverse}
+.export-layout-sample--report{background:#e9edf1;padding:5px}
+.export-layout-warning{padding:8px;border:1px solid #dea754;background:#393021;color:#ffe8b9;font-size:12px}
+.export-post-details{position:absolute;z-index:4;overflow:hidden;box-sizing:border-box;container-type:inline-size;color:#f4f8fb;background:#18374c;font-family:Arial,Helvetica,sans-serif;--post-font:24px;box-shadow:0 4px 12px #0002;border:1px solid #7993a8}
+.export-post-details-content{box-sizing:border-box;padding:.9em 1.05em;display:flex;flex-direction:column;gap:.48em;font-size:var(--post-font);line-height:1.25;overflow-wrap:anywhere;white-space:pre-wrap}
+.export-post-details h2,.export-post-details h3,.export-post-details p,.export-post-details footer{margin:0}
+.export-post-details h2{font-size:1.52em;line-height:1.09;letter-spacing:-.015em;color:inherit;font-weight:800;padding-bottom:.35em;border-bottom:.13em solid #72c8e4;white-space:pre-wrap}
+.export-post-details h3{font-size:.8em;text-transform:uppercase;font-weight:800;letter-spacing:.07em;color:#9bdaec;margin-bottom:.18em}
+.export-post-details p{font-weight:500;font-size:1em}
+.export-post-details footer{font-size:.72em;color:#c4d4df;border-top:1px solid #6f899b;padding-top:.5em}
+.export-post-details--paper{color:#172c3e;background:#fff;border-color:#a5b5c0}
+.export-post-details--paper h2{border-color:#23577c}
+.export-post-details--paper h3{color:#285677}
+.export-post-details--paper footer{color:#3a5263;border-color:#c0cbd3}
+.export-post-details--dark{color:#f5f7f9;background:#1e2932;border-color:#5d7688}
+.export-inspector>.export-layout-presets,.export-inspector>.export-social-sizes{flex-shrink:0}
+/* Credits stay readable inside the actual media panel even when it is narrow. */
+.export-media-credits{position:absolute;z-index:15;bottom:.65%;left:.8%;right:.8%;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:3px;pointer-events:none}
+.export-media-credits>.export-attribution,.export-observed-credit{position:static;box-sizing:border-box;max-width:100%;font:600 clamp(10px,.72cqw,18px)/1.18 Arial;color:#f0f5fc;background:#152636e8;padding:.3em .65em;border-radius:.3em;overflow-wrap:anywhere}
+.export-media-credits>.export-attribution{margin-left:auto;text-align:right}
+.export-observed-credit{flex-shrink:0;white-space:normal}
