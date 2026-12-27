@@ -42,8 +42,8 @@ export function GraphicsHost({ children }: { children: ReactNode }) {
     else if((programScene?.contentKey==='current.radar'||programScene?.contentKey==='current.satellite')&&(product==='radar'||product==='satellite')){
       Object.assign(scene,presentation);
       if(product==='radar'&&(imagery.options.radarField??'reflectivity')==='reflectivity'){
-        if(imagery.snapshot.message.includes('MRMS'))scene.weatherKeyId='noaa.nowcoast.reflectivity';
-        else if(imagery.snapshot.message.includes('palette fallback')){
+        if(imagery.snapshot.radarPalette==='mosaic')scene.weatherKeyId='noaa.nowcoast.reflectivity';
+        else if(imagery.snapshot.radarPalette==='service'){
           Object.assign(scene,reflectivityServicePresentation(imagery.snapshot.primaryRadarId??'KEWX'));
         }else scene.weatherKeyId=siteKey.id;
         scene.title='Doppler Radar';

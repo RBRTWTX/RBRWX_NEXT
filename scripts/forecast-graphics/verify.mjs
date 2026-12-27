@@ -84,13 +84,14 @@ try {
   assert.equal(model.displayText({ ...auto, textOverride:'93°' }, sample), '93°', 'Direct edit must override only the displayed scene object');
 
   const editor = read('src/forecast-graphics/ForecastGraphics.tsx');
-  for (const token of ['<EditableText', "event.key !== 'Delete'", "event.key !== 'Backspace'", 'forecast-resize-handle', "mode: 'move' | 'scale'", 'PNG / SVG library', 'Text box', 'Symbols', 'Panel', 'Circle', "invoke<GraphicAssetEntry[]>('list_graphic_assets')", "invoke<string>('read_graphic_asset'"]) assert.match(editor, new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')), token);
+  for (const token of ['<EditableText', "event.key !== 'Delete'", "event.key !== 'Backspace'", 'forecast-resize-handle', "mode: 'move' | 'scale'", 'PNG / SVG library', 'Text box', 'Symbols', 'Panel', 'Circle', "invoke<GraphicAssetEntry[]>('list_graphic_assets')"]) assert.match(editor, new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')), token);
   assert.doesNotMatch(editor.slice(editor.indexOf('export function ForecastGraphicProperties()')), /type=["']range["']/, 'Right-side properties must not contain text sizing sliders');
   assert.doesNotMatch(editor,/forecast-inline-controls|<AddMenu/,'No miniature controls inside the program graphic');
   assert.match(editor,/ForecastStudioButton/,'Full-size graphic studio');
   assert.match(editor, /transform:\s*`scale\(\$\{item\.scale \?\? 1\}\)`/, 'Corner drag must scale the complete object, including text');
   assert.match(editor, /graphics\.updateObject\(item\.id, \{ scale: nextScale \}\)/, 'Scale handle must write object scale');
 
+  assert.match(read('src/broadcast-graphics/assetCache.ts'), /invoke<string>\('read_graphic_asset'/, 'Shared local artwork cache uses native read-only bridge');
   const dataSource = read('src/forecast-graphics/forecastData.ts');
   assert.match(dataSource, /https:\/\/api\.weather\.gov/);
   assert.doesNotMatch(dataSource, /openweathermap|weatherapi|accuweather/i);

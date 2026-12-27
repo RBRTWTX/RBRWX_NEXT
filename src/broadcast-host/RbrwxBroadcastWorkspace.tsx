@@ -1,3 +1,4 @@
+import {useScenePersistenceStatus,retryScenePersistence} from '../broadcast-graphics/sceneDocuments';
 import {AlertCalloutHost,LiveAlertCallout,AlertToolbar} from './AlertCallout';
 import {ActiveLayers,CameraViews} from './WorkstationViews';
 import {PresentationSwitcher} from './ProgramTitle';
@@ -54,6 +55,13 @@ import {
   useForecastGraphics,
 } from './ForecastGraphicsHost';
 import { QpfHost, QpfMapConnection, QpfControls, QpfStatus, useQpf } from './QpfHost';
+
+/** Only mounted in operator chrome, never in the captured program. */
+function SceneStorageNotice(){
+ const status=useScenePersistenceStatus();
+ if(status==='saved')return null;
+ return <div className="scene-storage-notice" role="status"><strong>{status==='limited'?'Editor history shortened':'Editor changes not saved'}</strong><small>{status==='limited'?'Current designs and saved restore points are retained. Older undo history may not survive restart.':'Local storage is unavailable or full. Keep the app open until saving succeeds.'}</small><button type="button" onClick={retryScenePersistence}>Retry saving</button></div>;
+}
 
 const initialVisibility: Record<BroadcastLayerGroup, boolean> = {
   roads: true,
@@ -262,7 +270,7 @@ function ContextDock({
       {!forecast.active&&<div className="workstation-quick-panel"><PresentationSwitcher/><AlertToolbar/></div>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('data')}>Location & data <span>›</span></button>}
       {tabs.map(([id,label])=><button key={id} onClick={()=>{setTab(id);setOpened(true);}}>{label}<span>›</span></button>)}
-      <small role="status">{forecast.active?forecast.message:healthMessage}</small>
+      <SceneStorageNotice/><small role="status">{forecast.active?forecast.message:healthMessage}</small>
     </div>
     {opened&&<dialog ref={ref} className="program-title-dialog operator-control-dialog" aria-label="Control center" onCancel={e=>{e.preventDefault();setOpened(false);}} onClick={e=>{if(e.target===e.currentTarget)setOpened(false);}}>
     <div className="program-title-dialog-inner"><header><div><h2>Control center</h2><small>{broadcast.programScene?.title}</small></div><button aria-label="Close control center" onClick={()=>setOpened(false)}>×</button></header>

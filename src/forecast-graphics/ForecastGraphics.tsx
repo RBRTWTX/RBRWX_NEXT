@@ -1,3 +1,5 @@
+import {cachedAsset,clearAssetCache,loadAsset,readAssetGeneration,useAssetGeneration} from '../broadcast-graphics/assetCache';
+export {loadAsset} from '../broadcast-graphics/assetCache';
 import {CANONICAL_FRAME,projectGraphicObjects,unprojectGraphicPatch,type GraphicFrame} from './responsiveLayout';
 import {FORECAST_LOCATIONS,validLocation,type ForecastLocation} from './locations';
 import {EditableText} from '../broadcast-graphics/EditableText';
@@ -74,23 +76,6 @@ interface ForecastGraphicsModel {
 
 const Context = createContext<ForecastGraphicsModel | null>(null);
 const STORAGE_KEY = 'rbrwx.forecast-graphics.cp1';
-const assetCache = new Map<string, string>();
-const assetInFlight=new Map<string,Promise<string>>();
-let cacheBytes=0,assetGeneration=0;
-function clearAssetCache(){assetCache.clear();assetInFlight.clear();cacheBytes=0;assetGeneration++;}
-export function loadAsset(path:string){
- const cached=assetCache.get(path);if(cached){assetCache.delete(path);assetCache.set(path,cached);return Promise.resolve(cached);}
- const pending=assetInFlight.get(path);if(pending)return pending;
- const generation=assetGeneration;
- const request=invoke<string>('read_graphic_asset',{relativePath:path}).then(value=>{
-  if(generation===assetGeneration&&value.length<=32*1024*1024){
-   while(assetCache.size&&cacheBytes+value.length>32*1024*1024){const oldest=assetCache.keys().next().value!;cacheBytes-=assetCache.get(oldest)!.length;assetCache.delete(oldest);}
-   assetCache.set(path,value);cacheBytes+=value.length;
-  }
-  return value;
- }).finally(()=>{if(assetInFlight.get(path)===request)assetInFlight.delete(path);});
- assetInFlight.set(path,request);return request;
-}
 
 function validStoredScenes(value: unknown): Record<string, SceneState> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -286,12 +271,14 @@ export function ForecastGraphicsProvider({
     setSelectedId(null);
   }, [active, sceneId, template]);
 
+  const assetListRequest=useRef(0);
   const refreshAssets = useCallback(() => {
-    setAssetStatus('Loading local asset library…');clearAssetCache();
+    const request=++assetListRequest.current;setAssetStatus('Loading local asset library…');clearAssetCache();
     void invoke<GraphicAssetEntry[]>('list_graphic_assets').then(list => {
+      if(request!==assetListRequest.current)return;
       setAssets(Array.isArray(list) ? list.filter(item => item && (['png','svg','webp','jpg','jpeg'].includes(item.kind))) : []);
       setAssetStatus(Array.isArray(list)?list.length+' local assets':'Asset library response invalid');
-    }).catch(error => {setAssets([]);setAssetStatus('Asset library unavailable: '+String(error));});
+    }).catch(error => {if(request!==assetListRequest.current)return;setAssets([]);setAssetStatus('Asset library unavailable: '+String(error));});
   }, []);
 
   useEffect(() => {
@@ -371,18 +358,19 @@ function fitTypography(node:HTMLElement,frame:GraphicFrame,items:ForecastGraphic
  for(const entries of fonts.values()){const size=Math.min(...entries.map(e=>e.size));for(const {el} of entries){el.style.fontSize=size+'px';el.style.alignContent='center';}}
 }
 export function AssetImage({ relativePath, fallback }: { relativePath: string;fallback?:ReactNode }) {
-  const [image, setImage] = useState<{path:string;src:string}>(()=>({path:relativePath,src:assetCache.get(relativePath)??''}));
+  const [image, setImage] = useState<{path:string;src:string}>(()=>({path:relativePath,src:cachedAsset(relativePath)??''}));
   const src=image.path===relativePath?image.src:'';
+  const generation=useAssetGeneration();
   useEffect(() => {
-    const cached = assetCache.get(relativePath);
+    const cached = cachedAsset(relativePath);
     if (cached) { setImage({path:relativePath,src:cached}); return; }
     let cancelled = false;
     void loadAsset(relativePath).then(value => {
-      if (cancelled) return;
+      if (cancelled||generation!==readAssetGeneration()) return;
       setImage({path:relativePath,src:value});
-    }).catch(() => { if (!cancelled) setImage({path:relativePath,src:''}); });
+    }).catch(() => { if (!cancelled&&generation===readAssetGeneration()) setImage({path:relativePath,src:''}); });
     return () => { cancelled = true; };
-  }, [relativePath]);
+  }, [relativePath,generation]);
   return src ? <img src={src} alt="" draggable={false} onError={()=>setImage({path:relativePath,src:''})}/> : fallback??<span className="forecast-asset-missing">ASSET</span>;
 }
 

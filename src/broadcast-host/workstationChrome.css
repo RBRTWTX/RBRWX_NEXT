@@ -142,3 +142,5 @@
 }
 
 .export-format-symbol,.export-layout-sample{pointer-events:none}
+
+.rbrwx-broadcast-workspace .scene-storage-notice{display:grid;gap:5px;padding:8px;margin:6px 0;border:1px solid #ad8551;background:#332b21;color:#ffdfa7;font-size:12px}.scene-storage-notice small{line-height:1.3}.scene-storage-notice button{justify-self:start}

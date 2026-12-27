@@ -160,10 +160,9 @@ export class PublicImagery {
       if (signal.aborted || serial !== this.serial) return;
       if (!currentRadarTime(time, Date.now(), (this.options.product==='radar'?20:30) * 60000)) throw Error('Weather frame expired during loading');
       rememberRaster(this.map,next,{kind:'wms',request:imageRequest(this.options.product,time,view.mercator,view.width,view.height,this.options.satelliteFeed)});
-      const old = this.active; this.active = next; this.map.setPaintProperty(next, 'raster-opacity', this.opacity);
-      if (old) this.remove(old);
-      await new Promise<void>(resolve => { const done = () => { this.map.off('render', done); signal.removeEventListener('abort', done); resolve(); }; this.map.once('render', done); signal.addEventListener('abort', done, { once: true }); this.map.triggerRepaint(); });
-      if (!signal.aborted && serial === this.serial) { this.currentLoadedTimeKey = time; this.selected = time; this.pending = false; this.emit(); }
+      const old=this.active;this.map.setPaintProperty(next,'raster-opacity',this.opacity);this.active=next;
+      if(old)this.remove(old);
+      this.currentLoadedTimeKey=time;this.selected=time;this.pending=false;this.emit();this.map.triggerRepaint();
     } catch (e) { if (!signal.aborted) throw e; }
     finally { if (id && id !== this.active) this.remove(id); if (serial === this.serial) this.pending = false; }
   }
@@ -324,6 +323,7 @@ export class RadarImagery {
   private sweepsEnabled: boolean;
   private opacity: number;
   private paletteFallbackSites = new Set<string>();
+  private paletteRetryAfter = new Map<string,number>();
   private prefix = `rbrwx-radar-${Math.random().toString(36).slice(2)}`;
   private mosaic: PublicImagery | null = null;
   private markerSource = `${this.prefix}-sites`;
@@ -573,7 +573,7 @@ export class RadarImagery {
     for (const id of removed) {
       this.siteFrames.get(id)?.abort(); this.siteFrames.delete(id);
       const runtime = this.runtimes.get(id); if (runtime?.activeLayer) this.remove(runtime.activeLayer);
-      this.runtimes.delete(id); this.paletteFallbackSites.delete(id);this.failures.delete(id);
+      this.runtimes.delete(id); this.paletteFallbackSites.delete(id);this.paletteRetryAfter.delete(id);this.failures.delete(id);
     }
     this.activeIds = [...new Set(next)].slice(0, 3);
     this.currentLoadedTimeKey = this.activeIds[0] ? (this.runtimes.get(this.activeIds[0])?.selected ?? null) : null;
@@ -597,23 +597,23 @@ export class RadarImagery {
 
   private remove(id: string) { if (this.map.getLayer(id)) this.map.removeLayer(id); if (this.map.getSource(id)) this.map.removeSource(id); this.owned.delete(id);forgetRaster(this.map,id); }
 
-  private async radarResponse(siteId: string, layer: string, time: number, view: ReturnType<typeof viewportRequest>, signal: AbortSignal): Promise<Response> {
-    if(this.options.radarField&&this.options.radarField!=='reflectivity')return request(radarImageRequest(siteId,layer,time,view.mercator,view.width,view.height,false),signal);
-    try {
-      const styled = await request(radarImageRequest(siteId, layer, time, view.mercator, view.width, view.height, true), signal);
-      if (styled.headers.get('content-type')?.toLowerCase().includes('image/png')) {
-        const changed = this.paletteFallbackSites.delete(siteId);
-        if (changed) this.emit();
-        return styled;
-      }
-    } catch (error) {
-      if (signal.aborted) throw error;
+  private async radarResponse(siteId: string, layer: string, time: number, view: ReturnType<typeof viewportRequest>, signal: AbortSignal): Promise<{response:Response;custom:boolean}> {
+    const get=(custom:boolean)=>request(radarImageRequest(siteId,layer,time,view.mercator,view.width,view.height,custom),signal);
+    if(this.options.radarField&&this.options.radarField!=='reflectivity')return {response:await get(false),custom:false};
+    // NOAA can reject external SLDs. Avoid repeating that rejected HTTP request
+    // on every playback frame/pan, but probe again after a short cooldown.
+    if((this.paletteRetryAfter.get(siteId)??0)<=Date.now()){
+      try {
+        const styled=await get(true);
+        if(styled.headers.get('content-type')?.toLowerCase().includes('image/png')){
+          this.paletteRetryAfter.delete(siteId);
+          return {response:styled,custom:true};
+        }
+      }catch(error){if(signal.aborted)throw error;}
+      if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+      this.paletteRetryAfter.set(siteId,Date.now()+5*60000);
     }
-    const changed = !this.paletteFallbackSites.has(siteId);
-    this.paletteFallbackSites.add(siteId);
-    if (changed) this.emit();
-    this.options.onNotice?.(`${radarShortId(siteId)} rejected the custom palette request; using the NWS service style for this frame.`);
-    return request(radarImageRequest(siteId, layer, time, view.mercator, view.width, view.height, false), signal);
+    return {response:await get(false),custom:false};
   }
 
   private async loadSite(siteId: string, time: number) {
@@ -623,7 +623,7 @@ export class RadarImagery {
     const signal = AbortSignal.any([frame.signal, this.lifetime.signal]); const serial = ++runtime.serial; this.emit();
     const view = viewportRequest(this.map); let id: string | null = null;
     try {
-      let response = await this.radarResponse(siteId, runtime.layer, time, view, signal);
+      const {response,custom} = await this.radarResponse(siteId, runtime.layer, time, view, signal);
       if (!response.headers.get('content-type')?.toLowerCase().includes('image/png')) throw Error(`${radarShortId(siteId)} returned a service error instead of radar imagery`);
       const blob = await response.blob(); if (blob.size < 8) throw Error(`${radarShortId(siteId)} returned an empty radar image`);
       const decoded = await createImageBitmap(blob); decoded.close();
@@ -643,14 +643,16 @@ export class RadarImagery {
       });
       if (signal.aborted || serial !== runtime.serial) return;
       if (!currentRadarTime(time)) throw Error(`${siteId} frame expired during loading`);
-      rememberRaster(this.map,next,{kind:'wms',request:radarImageRequest(siteId,runtime.layer,time,view.mercator,view.width,view.height,(!this.options.radarField||this.options.radarField==='reflectivity')&&!this.paletteFallbackSites.has(siteId))});
-      const old = runtime.activeLayer; runtime.activeLayer = next; this.map.setPaintProperty(next, 'raster-opacity', this.opacity); if (old) this.remove(old);
-      await new Promise<void>(resolve => { const done = () => { this.map.off('render', done); signal.removeEventListener('abort', done); resolve(); }; this.map.once('render', done); signal.addEventListener('abort', done, { once: true }); this.map.triggerRepaint(); });
-      if (!signal.aborted && serial === runtime.serial) {
-        runtime.selected = time;
-        if (siteId === this.activeIds[0]) this.currentLoadedTimeKey = time;
-        this.emit();
+      rememberRaster(this.map,next,{kind:'wms',request:radarImageRequest(siteId,runtime.layer,time,view.mercator,view.width,view.height,custom)});
+      // Publish the image, timestamp, and palette together only after the
+      // replacement source is ready. A cancelled request must not relabel the old frame.
+      const old=runtime.activeLayer;this.map.setPaintProperty(next,'raster-opacity',this.opacity);runtime.activeLayer=next;
+      if(old)this.remove(old);
+      runtime.selected=time;
+      if(!this.options.radarField||this.options.radarField==='reflectivity'){
+        if(custom)this.paletteFallbackSites.delete(siteId);else this.paletteFallbackSites.add(siteId);
       }
+      this.emit();this.map.triggerRepaint();
     } catch (error) { if (!signal.aborted) throw error; }
     finally { if (id && id !== runtime.activeLayer) this.remove(id); }
   }

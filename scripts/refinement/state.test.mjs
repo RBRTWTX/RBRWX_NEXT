@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),ts=require('../broadcast/vendor/typescript/typescript.cjs');
 function load(file,mocks={}){const exports={};const code=ts.transpileModule(fs.readFileSync(new URL('../../'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('exports','require',code)(exports,id=>mocks[id]??require(id));return exports;}
-const {changeEntry,historyEntry}=load('src/broadcast-graphics/sceneDocuments.ts');
+const {changeEntry,historyEntry,persistSceneDocuments}=load('src/broadcast-graphics/sceneDocuments.ts');
 const fresh=()=>({value:{title:'Automatic',width:80},past:[],future:[],stamp:0});
 test('undo/redo, named restore point and reset retain independent saved content',()=>{let e=fresh();e=changeEntry(e,{title:'Custom',width:60},1000);e=historyEntry(e,'save',fresh().value);e=changeEntry(e,{title:'New',width:50},2000);e=historyEntry(e,'undo',fresh().value);assert.equal(e.value.title,'Custom');e=historyEntry(e,'redo',fresh().value);assert.equal(e.value.title,'New');e=historyEntry(e,'restore',fresh().value);assert.equal(e.value.title,'Custom');e=historyEntry(e,'reset',fresh().value);assert.equal(e.value.title,'Automatic');e=historyEntry(e,'undo',fresh().value);assert.equal(e.value.title,'Custom');});
 test('grouped size edits are one undo and new edits invalidate redo',()=>{let e=changeEntry(fresh(),{title:'Automatic',width:70},1000,true);e=changeEntry(e,{title:'Automatic',width:65},1100,true);assert.equal(e.past.length,1);e=historyEntry(e,'undo',fresh().value);assert.equal(e.value.width,80);e=changeEntry(e,{title:'New',width:80},2000);assert.equal(e.future.length,0);for(let i=0;i<100;i++)e=changeEntry(e,{title:String(i),width:80},3000+i*500);assert.equal(e.past.length,50);});
@@ -19,3 +19,12 @@ test('decode worker is reused for completed frames and replaced after cancellati
 
 const {usableObservation}=load('src/current-weather/observations.ts');
 test('observations exclude expired, invalid and future reports while allowing recently stale reports',()=>{const now=Date.now();assert.ok(usableObservation({time:now-2*3600000},now));for(const time of [NaN,now-4*3600000,now+6*60000])assert.equal(usableObservation({time},now),false);});
+
+test('quota fallback preserves edits and restore points while reducing only persisted history',()=>{
+ const initial=fresh(),entry={...initial,saved:{title:'Saved',width:73},past:Array.from({length:15},(_,i)=>({title:String(i),width:60})),future:[{title:'Redo',width:65}]};
+ const source={'title:scene':entry};let stored,attempts=0;
+ const result=persistSceneDocuments(source,(key,raw)=>{attempts++;const value=JSON.parse(raw);assert.equal(key,'rbrwx.scene-documents.v1');if(value.entries['title:scene'].past.length>3)throw new Error('QuotaExceededError');stored=value;});
+ assert.equal(result,'limited');assert.equal(attempts,2);assert.deepEqual(stored.entries['title:scene'].value,initial.value);assert.deepEqual(stored.entries['title:scene'].saved,entry.saved);assert.equal(stored.entries['title:scene'].past.length,3);assert.equal(entry.past.length,15);
+ assert.equal(persistSceneDocuments(source,()=>{throw new Error('Storage blocked');}),'unavailable');
+ assert.equal(persistSceneDocuments(source,()=>{}),'saved');
+});

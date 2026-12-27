@@ -105,13 +105,11 @@ for (const relative of synopticFiles) {
   if (hasDynamicNonliteral) fail(`${relative} uses a non-literal dynamic import/require.`);
   for (const spec of specs) {
     if (!spec.startsWith('.')) {
-      // The pressure artwork resolver reads managed assets through the existing read-only native command.
-      if (relative==='src/synoptic/pressureAssets.ts' && spec==='@tauri-apps/api/core') continue;
       if (!['react','maplibre-gl','geojson','@azohra/meteo.grib','@azohra/meteo.j2k','fast-png','h5wasm'].includes(spec) && !spec.startsWith('react/')) fail(`${relative} imports unexpected module ${spec}.`);
       continue;
     }
     const resolved = normalizeResolvedImport(relative, spec);
-    if (resolved && !isWithin(resolved,'src/synoptic') && resolved !== 'src/broadcast/index.ts' && !isWithin(resolved,'src/broadcast') && !resolved.startsWith('src/current-weather/public-imagery') && !['src/broadcast-graphics/BarLibrary','src/broadcast-graphics/barStyles','src/broadcast-graphics/ResizeBox','src/broadcast-graphics/EditableText','src/broadcast-graphics/sceneDocuments','src/broadcast-graphics/BroadcastTitle','src/broadcast-graphics/keys/Keys','src/broadcast-graphics/keys/model'].includes(resolved)) fail(`${relative} imports outside its module boundary via ${spec}.`);
+    if (resolved && !isWithin(resolved,'src/synoptic') && resolved !== 'src/broadcast/index.ts' && !isWithin(resolved,'src/broadcast') && !resolved.startsWith('src/current-weather/public-imagery') && !['src/broadcast-graphics/BarLibrary','src/broadcast-graphics/barStyles','src/broadcast-graphics/ResizeBox','src/broadcast-graphics/EditableText','src/broadcast-graphics/sceneDocuments','src/broadcast-graphics/assetCache','src/broadcast-graphics/BroadcastTitle','src/broadcast-graphics/keys/Keys','src/broadcast-graphics/keys/model'].includes(resolved)) fail(`${relative} imports outside its module boundary via ${spec}.`);
   }
 }
 

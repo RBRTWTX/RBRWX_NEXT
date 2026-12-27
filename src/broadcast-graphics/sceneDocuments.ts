@@ -8,7 +8,30 @@ type Documents = Record<string, Entry<unknown>>;
 let documents:Documents|undefined;
 const listeners = new Set<()=>void>();
 let writeTimer:ReturnType<typeof setTimeout>|undefined;
+let dirty=false;
 let dragging=false;
+export type ScenePersistenceStatus='saved'|'limited'|'unavailable';
+let persistence:ScenePersistenceStatus='saved';
+const persistenceListeners=new Set<()=>void>();
+const subscribePersistence=(fn:()=>void)=>{persistenceListeners.add(fn);return()=>{persistenceListeners.delete(fn);};};
+const readPersistence=()=>persistence;
+export function useScenePersistenceStatus(){return useSyncExternalStore(subscribePersistence,readPersistence,readPersistence);}
+function reportPersistence(next:ScenePersistenceStatus){if(next===persistence)return;persistence=next;persistenceListeners.forEach(fn=>fn());}
+/** Keep all current values and explicit restore points. If history exceeds
+ * browser storage quota, discard only the persisted undo/redo tail, not the
+ * live history or current work. Never treat a failed write as successful. */
+export function persistSceneDocuments(source:Documents,write:(key:string,value:string)=>void):ScenePersistenceStatus{
+ for(const historyLimit of [12,3,0]){
+  try{
+   const entries=Object.fromEntries(Object.entries(source).map(([key,e])=>[key,{...e,past:historyLimit?e.past.slice(-historyLimit):[],future:e.future.slice(0,historyLimit)}]));
+   write(STORAGE,JSON.stringify({schema:1,entries}));
+   return historyLimit===12?'saved':'limited';
+  }catch{/* A smaller persisted history may fit. */}
+ }
+ return 'unavailable';
+}
+function scheduleFlush(){dirty=true;if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(flush,250);}
+export function retryScenePersistence(){dirty=true;flush();}
 if(typeof window!=='undefined'){
  window.addEventListener('pointerdown',()=>{dragging=true;},true);
  window.addEventListener('pointerup',()=>{dragging=false;},true);
@@ -17,8 +40,10 @@ if(typeof window!=='undefined'){
  window.addEventListener('pagehide',flush);
 }
 function flush(){
- if(writeTimer)clearTimeout(writeTimer);
- try{const entries=Object.fromEntries(Object.entries(read()).map(([key,e])=>[key,{...e,past:e.past.slice(-12),future:e.future.slice(0,12)}]));localStorage.setItem(STORAGE,JSON.stringify({schema:1,entries}));}catch{/* An unavailable store must not disable editing. */}
+ if(writeTimer)clearTimeout(writeTimer);writeTimer=undefined;
+ if(!dirty)return;
+ const result=persistSceneDocuments(read(),(key,value)=>localStorage.setItem(key,value));
+ dirty=result==='unavailable';reportPersistence(result);
 }
 function read():Documents {
   if (documents) return documents;
@@ -38,7 +63,7 @@ function scopeView<T>(scope:string):Record<string,T> {
 }
 function publish(next:Documents,scope:string) {
   documents=next;scopeViews.delete(scope);
-  if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(flush,250);
+  scheduleFlush();
   listeners.forEach(fn=>fn());
 }
 export function changeEntry<T>(entry:Entry<T>,value:T,now=Date.now(),group=false):Entry<T> {
@@ -58,7 +83,7 @@ export function useSceneRecords<T>(scope:string,legacy:()=>Record<string,T>) {
   // Import legacy values once; retain the original storage for recovery.
   if(!Object.hasOwn(read(),`${scope}:__migrated`)) {
     const next={...read()};for(const[id,value]of Object.entries(legacy()))next[`${scope}:${id}`]??={value,past:[],future:[],stamp:0};
-    next[`${scope}:__migrated`]={value:true,past:[],future:[],stamp:0};documents=next;
+    next[`${scope}:__migrated`]={value:true,past:[],future:[],stamp:0};documents=next;scopeViews.delete(scope);scheduleFlush();
   }
   const getSnapshot=useCallback(()=>scopeView<T>(scope),[scope]);
   const records=useSyncExternalStore(useCallback(fn=>{listeners.add(fn);return()=>{listeners.delete(fn);};},[]),getSnapshot,getSnapshot);

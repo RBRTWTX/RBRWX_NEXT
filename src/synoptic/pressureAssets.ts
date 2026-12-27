@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {invoke} from '@tauri-apps/api/core';
+import {loadAsset,readAssetGeneration,useAssetGeneration} from '../broadcast-graphics/assetCache';
 import highDisc from './pressure-assets/high-disc.webp?inline';
 import highWhite from './pressure-assets/high-white.webp?inline';
 import lowDisc from './pressure-assets/low-disc.webp?inline';
@@ -27,16 +27,17 @@ export function usePressureStyle(){
 export function usePressureArtwork(kind:PressureKind,style:PressureStyle):PressureArtwork|undefined{
  const id=kind==='H'?style.high:style.low;
  const [custom,setCustom]=useState<PressureArtwork>();
+ const generation=useAssetGeneration();
  useEffect(()=>{if(!id.startsWith('asset:'))return;let active=true;
-  void invoke<string>('read_graphic_asset',{relativePath:id.slice(6)}).then(src=>new Promise<PressureArtwork>((resolve,reject)=>{
+  void loadAsset(id.slice(6)).then(src=>new Promise<PressureArtwork>((resolve,reject)=>{
    const image=new Image();image.onerror=()=>reject(Error('Invalid image'));image.onload=()=>{
     const w=image.naturalWidth,h=image.naturalHeight;if(!w||!h){reject(Error('Missing dimensions'));return;}
     let bounds:PressureArtwork['bounds']=[0,0,w,h];
     try{const c=document.createElement('canvas'),k=Math.min(1,512/Math.max(w,h));c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));const ctx=c.getContext('2d')!;ctx.drawImage(image,0,0,c.width,c.height);const pixels=ctx.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,r=0,b=0;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(pixels[(y*c.width+x)*4+3]>24){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x+1);b=Math.max(b,y+1);}if(r>l&&b>t)bounds=[l*w/c.width,t*h/c.height,r*w/c.width,b*h/c.height];}catch{/* use full image dimensions */}
     resolve({id,name:id.split('/').at(-1)??id,src,dimensions:[w,h],bounds});
    };image.src=src;
-  })).then(art=>{if(active)setCustom(art);}).catch(()=>{if(active)setCustom(undefined);});
+  })).then(art=>{if(active&&generation===readAssetGeneration())setCustom(art);}).catch(()=>{if(active&&generation===readAssetGeneration())setCustom(undefined);});
   return()=>{active=false;};
- },[id]);
+ },[id,generation]);
  return id.startsWith('asset:')?(custom?.id===id?custom:undefined):pressureArtwork(kind,style);
 }

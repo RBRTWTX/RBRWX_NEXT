@@ -25,6 +25,24 @@ export interface TitleContent {advanced?:AdvancedKeyDesign;keyStyle?:GlobalTitle
 export interface GlobalTitle {appearance:BarAppearance;box:Box;legend:LegendAppearance}
 interface PresentationPreset {id:string;name:string;content:TitleContent;global:GlobalTitle}
 interface Presentation {title:string;time?:string;subtitle?:string;weatherKeyId?:string;legend?:{color:string;label:string}[];legendUrl?:string;legendTitle?:string}
+type TitleTextField='title'|'time'|'subtitle';
+const titleField=(id:TitleTextField)=>id==='title'?'headline':id;
+function titleTextPatch(content:TitleContent,values:Partial<Record<TitleTextField,string|undefined>>):Partial<TitleContent>{
+ if(!content.advanced)return values;
+ const advanced=normalizeAdvancedKey(content.advanced);
+ const patch:Partial<TitleContent>={advanced};
+ for(const id of Object.keys(values) as TitleTextField[]){
+  const text=values[id],field=titleField(id);
+  advanced.fields[field]={...advanced.fields[field],binding:text===undefined?'automatic':'manual',text:text??''};
+  patch[id]=undefined;
+ }
+ return patch;
+}
+function titleTextValues(content:TitleContent,presentation:Presentation,scene:string){
+ const headline=content.title??presentation.title,time=content.time??presentation.time,subtitle=content.subtitle??presentation.subtitle;
+ const advanced=content.advanced?resolvedAdvancedKey(normalizeAdvancedKey(content.advanced),{headline,time,subtitle,scene,product:presentation.title,valid:presentation.time}):undefined;
+ return {title:advanced?.fields.headline.text??headline,time:advanced?.fields.time.text??time??'',subtitle:advanced?.fields.subtitle.text??subtitle??''};
+}
 const defaultGlobal=():GlobalTitle=>({appearance:{design:'broadcast'},box:{x:3,y:3,width:94,fontScale:1},legend:DEFAULT_LEGEND});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
 const normalizeBox=(box:Box):Box=>{const width=clamp(box.width,35,98);return {width,x:clamp(box.x,0,100-width),y:clamp(box.y,0,70),fontScale:clamp(box.fontScale??1,.65,1.5)};};
@@ -33,7 +51,7 @@ type Tab='text'|'titles'|'weather'|'legend'|'appearance'|'advanced';
 export interface Model {
  productId:string; savedTitles:SavedTitleKey[];savedLegends:SavedLegendDesign[];saveTitle:(value:SavedTitleKey)=>void;removeTitle:(id:string)=>void;saveLegend:(value:SavedLegendDesign)=>void;removeLegend:(id:string)=>void;applyTitle:(value:SavedTitleKey,product:boolean)=>void;applyLegend:(value:SavedLegendDesign)=>void;clearProductDefault:()=>void;productDefault:boolean;
  sceneId:string; sceneTitle:string; transientTitle?:string;setTransientTitle:(v:string|undefined)=>void; presets:PresentationPreset[];activePreset:string;choosePreset:(id:string)=>void;createPreset:(name:string)=>void;renamePreset:(name:string)=>void;deletePreset:()=>void; presentation:Presentation;content:TitleContent;global:GlobalTitle;keys:readonly WeatherKey[];
- edit:(patch:Partial<TitleContent>)=>void; resetText:()=>void;refresh:()=>void;history:(action:HistoryAction)=>void;
+ edit:(patch:Partial<TitleContent>)=>void; editText:(id:TitleTextField,text:string|undefined)=>void; resetText:()=>void;refresh:()=>void;history:(action:HistoryAction)=>void;
  editGlobal:(patch:Partial<GlobalTitle>)=>void; resetGlobal:()=>void;historyGlobal:(action:HistoryAction)=>void;
  open:(tab?:Tab)=>void;close:()=>void;tab:Tab;setTab:(tab:Tab)=>void;opened:boolean;
 }
@@ -83,12 +101,13 @@ export function ProgramTitleHost({children}:{children:ReactNode}){
  const changePreset=(patch:(p:PresentationPreset)=>PresentationPreset)=>{if(activePreset)setPresetRecords(old=>({...old,[activePreset.id]:patch(old[activePreset.id]??activePreset)}));};
  const editPresetHistory=(action:HistoryAction)=>{if(activePreset)presetHistory(activePreset.id,action,(presetLists[productId]??[]).find(p=>p.id===activePreset.id)??activePreset);};
  const choosePreset=(id:string)=>setPresetChoices(old=>({...old,[sceneId]:id}));
- const createPreset=(name:string)=>{const clean=name.trim().slice(0,48);if(!clean||presets.some(p=>p.name.toLowerCase()===clean.toLowerCase()))return;const id=crypto.randomUUID();const copy=structuredClone({content,global});delete copy.content.time;setPresetLists(old=>({...old,[productId]:[...(old[productId]??[]),{id,name:clean,...copy}]}));choosePreset(id);};
+ const createPreset=(name:string)=>{const clean=name.trim().slice(0,48);if(!clean||presets.some(p=>p.name.toLowerCase()===clean.toLowerCase()))return;const id=crypto.randomUUID();const copy=structuredClone({content,global});delete copy.content.time;if(copy.content.advanced&&normalizeAdvancedKey(copy.content.advanced).fields.time.binding==='manual')Object.assign(copy.content,titleTextPatch(copy.content,{time:undefined}));setPresetLists(old=>({...old,[productId]:[...(old[productId]??[]),{id,name:clean,...copy}]}));choosePreset(id);};
  const renamePreset=(name:string)=>{const clean=name.trim().slice(0,48);if(clean&&!presets.some(p=>p.id!==activePreset?.id&&p.name.toLowerCase()===clean.toLowerCase()))changePreset(p=>({...p,name:clean}));};
  const deletePreset=()=>{if(!activePreset)return;setPresetLists(old=>({...old,[productId]:(old[productId]??[]).filter(p=>p.id!==activePreset.id)}));choosePreset('');};
  // Presentation variants never change the product, valid frame, map or Original document.
  const edit=(patch:Partial<TitleContent>)=>{if(activePreset)changePreset(p=>({...p,content:{...p.content,...patch}}));else setContents(old=>({...old,[sceneId]:{...content,...old[sceneId],...patch}}));};
- const resetText=()=>edit({title:undefined,time:undefined,subtitle:undefined});
+ const editText=(id:TitleTextField,text:string|undefined)=>edit(titleTextPatch(content,{[id]:text}));
+ const resetText=()=>edit(titleTextPatch(content,{title:undefined,time:undefined,subtitle:undefined}));
  const refresh=()=>{if(activePreset)changePreset(p=>({...p,content:{keySelection:'auto'}}));else setContents(old=>({...old,[sceneId]:{keySelection:'auto'}}));};
  const stylePatch=(old:GlobalTitle,patch:Partial<GlobalTitle>)=>({...old,...patch,...(patch.box?{box:normalizeBox(patch.box)}:{})});
  const editGlobal=(patch:Partial<GlobalTitle>)=>{if(content.keyStyle){edit({keyStyle:stylePatch(global,patch)});return;}if(activePreset)changePreset(p=>({...p,global:stylePatch(p.global,patch)}));else setGlobals(old=>({...old,program:stylePatch(old.program??global,patch)}));};
@@ -106,7 +125,7 @@ export function ProgramTitleHost({children}:{children:ReactNode}){
     saveLegend:value=>setLegendLibrary(old=>({...old,items:[...(old.items??[]).filter(v=>v.id!==value.id),value]})),
     removeLegend:id=>setLegendLibrary(old=>({...old,items:(old.items??[]).filter(v=>v.id!==id)})),
     applyTitle,productDefault:!!productDefaults[productId],clearProductDefault:()=>setProductDefaults(old=>({...old,[productId]:null})),applyLegend:value=>edit({legendStyle:normalizeLegend(value.appearance),legendLayout:value.appearance.layout}),
-    sceneId,sceneTitle,presentation,content,global,keys:graphics.extraKeys,edit,resetText,refresh,transientTitle,setTransientTitle,presets,activePreset:activePreset?.id??'',choosePreset,createPreset,renamePreset,deletePreset,
+    sceneId,sceneTitle,presentation,content,global,keys:graphics.extraKeys,edit,editText,resetText,refresh,transientTitle,setTransientTitle,presets,activePreset:activePreset?.id??'',choosePreset,createPreset,renamePreset,deletePreset,
     history:action=>activePreset?editPresetHistory(action):history(sceneId,action,legacy),editGlobal,resetGlobal:()=>content.keyStyle||content.legendStyle?edit({keyStyle:content.advanced?defaultGlobal():undefined,legendStyle:undefined}):activePreset?changePreset(p=>({...p,global:defaultGlobal()})):setGlobals(old=>({...old,program:defaultGlobal()})),
     historyGlobal:action=>content.keyStyle||content.legendStyle?(activePreset?editPresetHistory(action):history(sceneId,action,legacy)):activePreset?editPresetHistory(action):globalHistory('program',action,defaultGlobal()),
     opened,tab,setTab,open:(next='text')=>{if(forecast.active){forecast.openEditor('objects');return;}setTab(next);setOpened(true);},close:()=>setOpened(false)}}>
@@ -130,7 +149,7 @@ export function programTitleView(c:Model):ProgramTitleView {
 }
 export function TitlePresentation({editable=false}:{editable?:boolean}){
  const c=useProgramTitle(),v=programTitleView(c),appearance=barPresentation(v.appearance);
- const field=(id:'title'|'time'|'subtitle',value:string|undefined,label:string)=>editable?<EditableText key={c.sceneId+id} label={label} value={value??''} edit={text=>c.edit({[id]:text})}/>:value;
+ const field=(id:'title'|'time'|'subtitle',value:string|undefined,label:string)=>editable?<EditableText key={c.sceneId+id} label={label} value={value??''} edit={text=>c.editText(id,text)}/>:value;
  return <BroadcastTitle className="program-title" alwaysDetail design={appearance.design} style={appearance.style} advanced={v.advanced} advancedLogo={v.advanced?.fields.logo.imagePath?<AssetImage key={v.advanced.fields.logo.imagePath} relativePath={v.advanced.fields.logo.imagePath} fallback={<span/>}/>:undefined} advancedFontScale={v.box.fontScale}
  title={c.transientTitle?v.title:field('title',v.title,'Title text')} time={v.time?field('time',v.time,'Valid time text'):undefined}
  subtitle={v.subtitle?field('subtitle',v.subtitle,'Subtitle text'):undefined} legendContent={v.legend} legendAppearance={v.legendAppearance}/>;
@@ -150,7 +169,8 @@ const tabs:readonly {id:Tab;name:string}[]=[{id:'text',name:'Text'},{id:'advance
 function ProgramTitleDialog(){
  const c=useProgramTitle(),ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const d=ref.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
- const p=c.presentation,v=c.content,g=c.global;
+ const p=c.presentation,v=c.content,g=c.global,textValues=titleTextValues(v,p,c.sceneTitle);
+ const headline=v.advanced?normalizeAdvancedKey(v.advanced).fields.headline:undefined,activeTitle=headline?(headline.binding==='manual'?headline.text:undefined):v.title;
  const [extraChoice,setExtraChoice]=useState(''),[presetName,setPresetName]=useState(''),[presetRename,setPresetRename]=useState(false);
  const extraOptions=[...c.keys,...weatherKeys].filter((k,i,a)=>a.findIndex(x=>x.id===k.id)===i);
  return <dialog ref={ref} className="program-title-dialog" aria-labelledby="program-title-dialog-heading" onCancel={e=>{e.preventDefault();c.close();}} onClick={e=>{if(e.target===e.currentTarget)c.close();}}>
@@ -161,15 +181,15 @@ function ProgramTitleDialog(){
    <nav aria-label="Title editor sections">{tabs.map(t=><button key={t.id} type="button" aria-pressed={c.tab===t.id} onClick={()=>c.setTab(t.id)}>{t.name}</button>)}</nav>
    <div className="program-title-dialog-body">
     {c.tab==='text'&&<div className="program-title-fields">
-      <label>Headline <input aria-label="Title headline" value={v.title??p.title} onChange={e=>c.edit({title:e.target.value})}/></label>
-      <label>Valid time / timestamp <input aria-label="Title valid time" value={v.time??p.time??''} onChange={e=>c.edit({time:e.target.value})}/></label>
-      <label>Subtitle <input aria-label="Title subtitle" value={v.subtitle??p.subtitle??''} onChange={e=>c.edit({subtitle:e.target.value})}/></label>
-      <button type="button" onClick={c.resetText}>Restore automatic text</button>
+      <label>Headline <input aria-label="Title headline" value={textValues.title} maxLength={v.advanced?220:undefined} onChange={e=>c.editText('title',e.target.value)}/></label>
+      <label>Valid time / timestamp <input aria-label="Title valid time" value={textValues.time} maxLength={v.advanced?220:undefined} onChange={e=>c.editText('time',e.target.value)}/></label>
+      <label>Subtitle <input aria-label="Title subtitle" value={textValues.subtitle} maxLength={v.advanced?220:undefined} onChange={e=>c.editText('subtitle',e.target.value)}/></label>
+      <button type="button" onClick={c.resetText}>Restore automatic text</button>{v.advanced&&<small>Typing sets the corresponding layer to custom text. To change visibility, placement or data binding, use the Advanced key editor.</small>}
       <EditHistory act={c.history}/>
       <small>{c.activePreset?'Text, key, style and position belong to this presentation preset.':'Text and weather-key choices are saved for this scene. The style and position are shared unless a reusable or advanced design is applied.'}</small>
     </div>}
     {c.tab==='advanced'&&<AdvancedKeyEditor model={c} view={programTitleView(c)}/>}
-    {c.tab==='titles'&&<><ReusableKeyLibrary model={c} kind="title" view={programTitleView(c)}/><TitleLibrary expanded options={titleOptions} active={v.title} choose={title=>c.edit({title:title??undefined})}/></>}
+    {c.tab==='titles'&&<><ReusableKeyLibrary model={c} kind="title" view={programTitleView(c)}/><TitleLibrary expanded options={titleOptions} active={activeTitle} choose={title=>c.editText('title',title??undefined)}/></>}
     {c.tab==='weather'&&<><KeysMenu expanded selection={v.keySelection??'auto'} weatherKeyId={p.weatherKeyId} extraKeys={c.keys} autoName={p.legend?.length?'Live product categories':p.legendTitle} disabled={false} choose={keySelection=>c.edit({keySelection})}/>
       {(v.keySelection??'auto')==='auto'&&!!p.legend?.length&&<div className="program-title-fields"><h3>Category labels</h3>{p.legend.map(item=><label key={item.label}>{item.label}<input aria-label={'Key '+item.label} value={v.legendLabels?.[item.label]??item.label} onChange={e=>c.edit({legendLabels:{...v.legendLabels,[item.label]:e.target.value}})}/></label>)}</div>}</>}
     {c.tab==='legend'&&<><ReusableKeyLibrary model={c} kind="legend" view={programTitleView(c)}/><div className="program-title-fields"><h3>Color scale wording</h3><label>Low-end label<input aria-label="Legend low-end label" maxLength={24} value={v.legendEndLabels?.[0]??''} onChange={e=>c.edit({legendEndLabels:[e.target.value,v.legendEndLabels?.[1]??'']})}/></label><label>High-end label<input aria-label="Legend high-end label" maxLength={24} value={v.legendEndLabels?.[1]??''} onChange={e=>c.edit({legendEndLabels:[v.legendEndLabels?.[0]??'',e.target.value]})}/></label><small>Optional words for continuous color scales. Numerical values and units remain visible. Use only wording that correctly describes the active data.</small></div><LegendLayoutLibrary value={programTitleView(c).legendAppearance} change={next=>{if(v.legendStyle)c.edit({legendStyle:next,legendLayout:next.layout});else{c.edit({legendLayout:next.layout});c.editGlobal({legend:{...next,layout:'auto'}});}}}/><small>{c.activePreset?'Layout, lettering, swatches and width are stored in this presentation preset.':'Layout is saved for this scene. Lettering, swatches and floating width are shared by all map scenes.'}</small><div className="program-title-fields"><h3>Additional weather keys</h3><label>Color table<select aria-label="Additional weather key" value={extraChoice} onChange={e=>setExtraChoice(e.target.value)}><option value="">Choose a color table</option>{extraOptions.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label><button type="button" disabled={!extraChoice||(v.additionalKeys??[]).length>=3||(v.additionalKeys??[]).includes(extraChoice)} onClick={()=>c.edit({additionalKeys:[...(v.additionalKeys??[]),extraChoice],legendLayout:'multiple',keySelection:v.keySelection==='none'?'auto':v.keySelection})}>Add additional key</button>{(v.additionalKeys??[]).map(id=><button type="button" key={id} onClick={()=>c.edit({additionalKeys:(v.additionalKeys??[]).filter(k=>k!==id)})}>Remove {extraOptions.find(k=>k.id===id)?.name??id}</button>)}<small>Only add keys for additional weather layers actually visible in the scene.</small></div></>}

@@ -50,6 +50,7 @@ export interface Snapshot {
   radarSites: RadarSite[];
   activeRadarIds: string[];
   primaryRadarId: string | null;
+  radarPalette: 'custom'|'service'|'mosaic'|null;
 }
 
 export const initialSnapshot = (): Snapshot => ({
@@ -63,6 +64,7 @@ export const initialSnapshot = (): Snapshot => ({
   radarSites: [],
   activeRadarIds: [],
   primaryRadarId: null,
+  radarPalette: null,
 });
 
 export const defaultOptions = (): Options => ({

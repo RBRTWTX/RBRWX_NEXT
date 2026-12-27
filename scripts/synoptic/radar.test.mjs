@@ -10,7 +10,7 @@ test('corrupt newest frame falls back to an older current frame',async()=>{const
 test('stale imagery is removed even without another fetch',()=>{const {m,removed}=manager();m.runtimes.set('KEWX',{times:[],selected:Date.now()-900001,activeLayer:'old',serial:0});m.expireSites();assert.deepEqual(removed,['old']);assert.equal(m.currentLoadedTimeKey,null);assert.match(m.statusDetail,/stale frame removed/);});
 test('no fresh candidate never attempts a stale renderable frame',async()=>{const {m}=manager();m.runtimes.set('KEWX',{times:[Date.now()-3600000],selected:null,activeLayer:null,serial:0});m.loadSite=()=>assert.fail('stale load attempted');await assert.rejects(m.loadNewestUsable('KEWX'),/15-minute/);});
 test('MRMS fallback has its own timestamp and never uses a site label',()=>{const {m}=manager();m.mosaic={currentLoadedTimeKey:Date.now()-60000};m.emit();assert.match(m.sourceLabel,/MRMS MOSAIC/);assert.equal(m.currentLoadedTimeKey,m.mosaic.currentLoadedTimeKey);});
-test('a failed replacement leaves displayed site timestamp unchanged',async()=>{const {m}=manager(),time=Date.now()-1000;m.runtimes.set('KEWX',{times:[time],selected:null,activeLayer:null,serial:0});m.map.getBounds=()=>({getWest:()=>-100,getEast:()=>-97,getSouth:()=>28,getNorth:()=>31});m.map.getCanvas=()=>({width:300,height:200});m.radarResponse=async()=>new Response('<error/>',{headers:{'content-type':'text/xml'}});await assert.rejects(m.loadSite('KEWX',time));assert.equal(m.runtimes.get('KEWX').selected,null);});
+test('a failed replacement leaves displayed site timestamp unchanged',async()=>{const {m}=manager(),time=Date.now()-1000;m.runtimes.set('KEWX',{times:[time],selected:null,activeLayer:null,serial:0});m.map.getBounds=()=>({getWest:()=>-100,getEast:()=>-97,getSouth:()=>28,getNorth:()=>31});m.map.getCanvas=()=>({width:300,height:200});m.radarResponse=async()=>({response:new Response('<error/>',{headers:{'content-type':'text/xml'}}),custom:false});await assert.rejects(m.loadSite('KEWX',time));assert.equal(m.runtimes.get('KEWX').selected,null);});
 test('late capabilities from removed site cannot recreate its runtime',async t=>{
  const {m}=manager();let release;const pending=new Promise(resolve=>release=resolve);
  t.mock.method(globalThis,'fetch',()=>pending);m.refreshMarkerState=()=>{};m.loadNewestUsable=()=>assert.fail('removed site load attempted');
@@ -24,4 +24,14 @@ test('rapid overlapping site selection cancels obsolete initialization',async t=
  const select=m.applyRadarSelection(['KFWS']);await new Promise(r=>setTimeout(r,0));
  await m.applyRadarSelection([]);release(new Response('<not-a-capability/>'));await select;
  assert.equal(m.runtimes.has('KFWS'),false);assert.deepEqual(m.activeIds,[]);
+});
+
+test('rejected custom radar style backs off per site, and does not relabel the displayed frame',async t=>{
+ const {m}=manager(),time=Date.now()-1000,signal=new AbortController().signal,view={mercator:[0,0,10,10],width:100,height:100},requests=[];
+ t.mock.method(globalThis,'fetch',async url=>{const styled=new URL(url).searchParams.has('SLD_BODY');requests.push(styled);return new Response(styled?'<error/>':'png',{headers:{'content-type':styled?'text/xml':'image/png'}});});
+ assert.equal((await m.radarResponse('KEWX','kewx_sr_bref',time,view,signal)).custom,false);
+ assert.equal((await m.radarResponse('KEWX','kewx_sr_bref',time,view,signal)).custom,false);
+ assert.deepEqual(requests,[true,false,false]);assert.equal(m.paletteFallbackSites.has('KEWX'),false);
+ await m.radarResponse('KFWS','kfws_sr_bref',time,view,signal);assert.deepEqual(requests,[true,false,false,true,false]);
+ m.paletteRetryAfter.set('KEWX',Date.now()-1);await m.radarResponse('KEWX','kewx_sr_bref',time,view,signal);assert.deepEqual(requests,[true,false,false,true,false,true,false]);
 });

@@ -7,6 +7,9 @@ try{
  browser=await chromium.launch({headless:true,executablePath:process.env.RBRWX_CHROMIUM||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'],proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1,localhost'}:undefined});
  const page=await browser.newPage({ignoreHTTPSErrors:!!process.env.RBRWX_CHROMIUM,viewport:{width:1440,height:900},acceptDownloads:true});
  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message);});
+ const customSvg=color=>'data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="40" fill="'+color+'"/></svg>').toString('base64');
+ const firstAsset=customSvg('blue'),nextAsset=customSvg('green');
+ await page.addInitScript(value=>{window.__pressureAsset=value;window.__TAURI_INTERNALS__={invoke:async cmd=>{if(cmd==='list_graphic_assets')return [{name:'custom.svg',kind:'svg',path:'svg/custom.svg'}];if(cmd==='read_graphic_asset')return window.__pressureAsset;if(cmd==='report_map_health')return null;throw Error('Fixture command '+cmd);}};},firstAsset);
  const now=new Date(),time=now.toISOString(),valid=time.slice(5,7)+time.slice(8,10)+time.slice(11,13)+'Z',id='abcdef12-3456-7890-abcd-ef0123456789';
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAl0lEQVR4nO3QQREAIAzAMEA16qYNGXnQKOh1z8xdHzs6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugA7QGBfwMyCL7OXAAAAABJRU5ErkJggg==','base64');
  const requests=[];
@@ -39,6 +42,10 @@ try{
  await page.getByRole('button',{name:/^Assets/}).click();const assets=page.getByRole('dialog',{name:'Asset studio'});await assets.getByRole('button',{name:'Pressure symbols',exact:true}).click();
  await assets.getByRole('button',{name:'H · White / blue circulation',exact:true}).click();await assets.getByRole('button',{name:'L · Metallic red disc',exact:true}).click();
  await assets.getByRole('button',{name:'Done',exact:true}).click();assert.equal(await high.getAttribute('data-pressure-symbol'),'high-white');assert.equal(await low.getAttribute('data-pressure-symbol'),'low-metal');
+ // Replacing installed custom pressure artwork refreshes the active map symbol.
+ await page.getByRole('button',{name:/^Assets/}).click();await assets.getByRole('button',{name:'Pressure symbols',exact:true}).click();await assets.getByLabel('H imported pressure symbol').selectOption('asset:svg/custom.svg');await page.waitForFunction(value=>document.querySelector('.operator-canvas-stage [data-weather-object=H] image')?.getAttribute('href')===value,firstAsset);
+ await assets.getByRole('button',{name:'Asset library',exact:true}).click();await page.evaluate(value=>window.__pressureAsset=value,nextAsset);await assets.getByRole('button',{name:'Refresh',exact:true}).click();await page.waitForFunction(value=>document.querySelector('.operator-canvas-stage [data-weather-object=H] image')?.getAttribute('href')===value,nextAsset);
+ await assets.getByRole('button',{name:'Pressure symbols',exact:true}).click();await assets.getByRole('button',{name:'H · White / blue circulation',exact:true}).click();await assets.getByRole('button',{name:'Done',exact:true}).click();assert.equal(await high.getAttribute('data-pressure-symbol'),'high-white');
  const flat=await high.getAttribute('transform');const mapBox=await stage.locator('.maplibregl-canvas').first().boundingBox();
  await page.mouse.move(mapBox.x+mapBox.width*.55,mapBox.y+mapBox.height*.5);await page.mouse.down({button:'right'});await page.mouse.move(mapBox.x+mapBox.width*.59,mapBox.y+mapBox.height*.5+75,{steps:12});await page.mouse.up({button:'right'});
  await page.waitForFunction(old=>document.querySelector('.operator-canvas-stage [data-weather-object=H] [data-pressure-symbol]')?.getAttribute('transform')!==old,flat,{timeout:10000});

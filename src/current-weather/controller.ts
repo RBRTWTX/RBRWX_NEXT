@@ -324,6 +324,7 @@ export class CurrentWeatherController {
         const primaryRadarId = typeof state.primaryRadarId === 'string' ? state.primaryRadarId : activeRadarIds[0] ?? null;
         this.paletteFallback = state.paletteFallback === true;
         this.emit({ times, selectedTime: this.requested, radarSites, activeRadarIds, primaryRadarId });
+        if(this.product==='radar')this.pollFrame();
       });
       this.interval = setInterval(() => this.pollFrame(), 500);
       await manager.initialize(); if (generation !== this.generation) return;
@@ -349,12 +350,13 @@ export class CurrentWeatherController {
         const id = this.snapshot.primaryRadarId ?? 'KEWX', shortId = id.startsWith('K') ? id.slice(1) : id;
         label = `${manager.sourceLabel ?? `${shortId} WSR-88D`} · ${manager.sourceLabel?.startsWith('MRMS') ? 'NOAA mosaic palette' : this.options.radarField&&this.options.radarField!=='reflectivity'?`${this.options.radarField==='velocity'?'SR_BVEL':'BDHC'} · NWS service palette`:`SR_BREF · ${this.paletteFallback ? 'NWS palette fallback' : 'RadarScope palette'}`}`;
       }
-      this.emit({ time, status, message: `${label} · ${status.toUpperCase()} · ${new Date(time).toLocaleString()}` });
+      const radarPalette=this.product==='radar'&&(!this.options.radarField||this.options.radarField==='reflectivity')?(manager.sourceLabel?.startsWith('MRMS')?'mosaic':this.paletteFallback?'service':'custom'):null;
+      this.emit({ time, status, radarPalette, message: `${label} · ${status.toUpperCase()} · ${new Date(time).toLocaleString()}` });
     } else if (this.product === 'radar' && manager.statusDetail) {
-      this.emit({ time: null, status: 'unavailable', message: `${manager.sourceLabel} · ${manager.statusDetail}` });
+      this.emit({ time: null, radarPalette:null,status: 'unavailable', message: `${manager.sourceLabel} · ${manager.statusDetail}` });
     } else if (this.product === 'radar' && !this.snapshot.activeRadarIds.length) {
-      this.emit({ time: null, status: 'off', message: this.options.mrmsEnabled ? (this.manager?.currentLoadedTimeKey != null ? 'MRMS MOSAIC · no site radar selected' : 'RADAR UNAVAILABLE · no current MRMS or site frame') : 'No radar site selected · click a radar tower or choose one from the menu' });
-    } else if (Date.now() - this.loadStarted > 60000) this.emit({ time: null, status: 'unavailable', message: 'No NOAA imagery loaded. Check the connection, then Refresh.' });
+      this.emit({ time: null,radarPalette:null, status: 'off', message: this.options.mrmsEnabled ? (this.manager?.currentLoadedTimeKey != null ? 'MRMS MOSAIC · no site radar selected' : 'RADAR UNAVAILABLE · no current MRMS or site frame') : 'No radar site selected · click a radar tower or choose one from the menu' });
+    } else if (Date.now() - this.loadStarted > 60000) this.emit({ time: null,radarPalette:null, status: 'unavailable', message: 'No NOAA imagery loaded. Check the connection, then Refresh.' });
   }
 
   private move = () => { if (this.moveTimer) clearTimeout(this.moveTimer); this.moveTimer = setTimeout(() => void this.loadObservations(this.generation), 650); };
