@@ -175,9 +175,10 @@ function buildCurrentFieldImage(map: WeatherMap, observations: Observation[], fi
   const image = context.createImageData(width, height);
 
   const lonSpan = east - west, latSpan = north - south;
+  const merc=(lat:number)=>Math.log(Math.tan(Math.PI/4+Math.max(-85,Math.min(85,lat))*Math.PI/360)),yn=merc(north),ys=merc(south);
   const maxDistance = Math.max(lonSpan * .45, latSpan * .65, .55);
   for (let y = 0; y < height; y++) {
-    const lat = north - (y + .5) / height * latSpan;
+    const lat = (2*Math.atan(Math.exp(yn-(y+.5)/height*(yn-ys)))-Math.PI/2)*180/Math.PI;
     const cos = Math.cos(lat * Math.PI / 180);
     for (let x = 0; x < width; x++) {
       const lng = west + (x + .5) / width * lonSpan;
@@ -231,6 +232,8 @@ export class CurrentWeatherController {
   private received = 0;
   private networkFailed = false;
   private refreshing = false;
+  private seekSerial = 0;
+  private seeking = false;
   private paletteFallback = false;
   private observations = new ObservationsClient();
   private drawn: { observations: Observation[]; field: CurrentConditionField; viewport: string; units: Options['units']; opacity: number } | null = null;
@@ -241,7 +244,7 @@ export class CurrentWeatherController {
   private emit(patch: Partial<Snapshot>) {
     if ((Object.keys(patch) as (keyof Snapshot)[]).every(key => Object.is(this.snapshot[key], patch[key]))) return;
     this.snapshot = { ...this.snapshot, ...patch }; this.notify(this.snapshot); }
-  connect(map: WeatherMap, anchor: string): () => void { this.map = map; this.anchor = anchor; void this.start(); return () => { this.clear(); this.map = null; }; }
+  connect(map: WeatherMap, anchor: string): () => void { if(this.map&&this.map!==map)this.clear(); this.map = map; this.anchor = anchor; void this.start(); return () => { if(this.map===map){this.clear(); this.map = null;} }; }
 
   select(scene: string, product: Product, options: Options, apiKey: string) {
     const previous = this.options;
@@ -265,7 +268,7 @@ export class CurrentWeatherController {
 
   private clear() {
     this.drawn = null;
-    this.generation++; this.abort?.abort(); this.abort = null; this.stop();
+    this.generation++; ++this.seekSerial; this.seeking=false; this.abort?.abort(); this.abort = null; this.stop();
     if (this.interval) clearInterval(this.interval); if (this.refreshInterval) clearInterval(this.refreshInterval); if (this.moveTimer) clearTimeout(this.moveTimer);
     this.interval = null; this.refreshInterval = null; this.moveTimer = null;
     this.map?.off('moveend', this.move);
@@ -326,7 +329,7 @@ export class CurrentWeatherController {
       await manager.initialize(); if (generation !== this.generation) return;
       if(this.requestedPrimaryRadar)await manager.setPrimaryRadar?.(this.requestedPrimaryRadar);
       if(generation!==this.generation)return;
-      this.received = Date.now(); this.refreshInterval = setInterval(() => void this.refresh(), 120000);
+      this.received = Date.now(); this.refreshInterval = setInterval(() => { if(!this.snapshot.playing&&!this.seeking) void this.refresh(); }, 120000);
     } catch (error) {
       if (this.manager === manager && manager) {
         manager.destroy(); this.manager = null;
@@ -430,10 +433,11 @@ export class CurrentWeatherController {
 
   async seek(time: number) {
     if (!this.manager || !this.snapshot.times.includes(time)) return;
+    const serial=++this.seekSerial;this.seeking=true;
     try {
       this.requested = time; this.loadStarted = Date.now();
       await (this.product === 'radar' ? this.manager.setMRMSTimestamp(time / 1000) : this.manager.setSatelliteTimestamp(time / 1000));
-    } catch { this.stop(); this.emit({ message: 'Could not load the selected frame. Displayed timestamp is unchanged.' }); }
+    } catch { if(serial===this.seekSerial){this.stop(); this.emit({ message: 'Could not load the selected frame. Displayed timestamp is unchanged.' });} } finally {if(serial===this.seekSerial)this.seeking=false;}
   }
 
   step(direction: 1 | -1) { this.stop(); const next = nextFrame(this.snapshot.times, this.snapshot.selectedTime, direction, this.options.loop); if (next !== null) void this.seek(next); }
@@ -441,7 +445,7 @@ export class CurrentWeatherController {
   play() {
     if (this.snapshot.playing) { this.stop(); return; } if (this.snapshot.times.length < 2) return;
     this.emit({ playing: true }); this.playTimer = setInterval(() => {
-      if (this.snapshot.time !== this.snapshot.selectedTime) return;
+      if (this.seeking || this.refreshing || this.snapshot.time !== this.snapshot.selectedTime) return;
       const next = nextFrame(this.snapshot.times, this.snapshot.selectedTime, 1, this.options.loop);
       if (next === null) { this.stop(); return; } void this.seek(next);
     }, 800);

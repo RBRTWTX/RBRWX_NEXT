@@ -1,3 +1,4 @@
+import {rememberRaster,forgetRaster} from './public-imagery-raster';
 import type { Map as WeatherMap } from 'maplibre-gl';
 import type { RadarSite } from './model';
 
@@ -130,7 +131,7 @@ export class PublicImagery {
   async setSatelliteTimestamp(time: number) { await this.load(time * 1000); }
   async setUnits(_units: string) { }
   async setOpacity(value: number) { this.opacity = value; if (this.active && this.map.getLayer(this.active)) this.map.setPaintProperty(this.active, 'raster-opacity', value); }
-  private remove(id: string) { if (this.map.getLayer(id)) this.map.removeLayer(id); if (this.map.getSource(id)) this.map.removeSource(id); this.owned.delete(id); }
+  private remove(id: string) { if (this.map.getLayer(id)) this.map.removeLayer(id); if (this.map.getSource(id)) this.map.removeSource(id); this.owned.delete(id);forgetRaster(this.map,id); }
   private async load(time: number) {
     if (this.lifetime.signal.aborted || !this.times.includes(time)) return;
     if (!currentRadarTime(time, Date.now(), (this.options.product==='radar'?20:30) * 60000)) { this.expire(); throw Error('Weather frame rejected: outside current age limit'); }
@@ -158,6 +159,7 @@ export class PublicImagery {
       });
       if (signal.aborted || serial !== this.serial) return;
       if (!currentRadarTime(time, Date.now(), (this.options.product==='radar'?20:30) * 60000)) throw Error('Weather frame expired during loading');
+      rememberRaster(this.map,next,{kind:'wms',request:imageRequest(this.options.product,time,view.mercator,view.width,view.height,this.options.satelliteFeed)});
       const old = this.active; this.active = next; this.map.setPaintProperty(next, 'raster-opacity', this.opacity);
       if (old) this.remove(old);
       await new Promise<void>(resolve => { const done = () => { this.map.off('render', done); signal.removeEventListener('abort', done); resolve(); }; this.map.once('render', done); signal.addEventListener('abort', done, { once: true }); this.map.triggerRepaint(); });
@@ -303,6 +305,7 @@ export class RadarImagery {
   private lifetime = new AbortController();
   private expiryTimer: ReturnType<typeof setInterval> | null = null;
   private failures = new Map<string, string>();
+  private selectionEpoch = 0;
   get sourceLabel() {
     const primary = this.activeIds[0];
     const siteTime = primary ? this.runtimes.get(primary)?.selected : null;
@@ -345,6 +348,7 @@ export class RadarImagery {
   async initialize() {
     this.expiryTimer = setInterval(() => this.expireSites(), 1000);
     this.sites = await fetchRadarSites(this.lifetime.signal);
+    if(this.lifetime.signal.aborted)return;
     this.installRadarSiteLayers();
     this.map.on('moveend', this.move); this.map.on('resize', this.move);
     if (this.sweepsEnabled) this.startSweep(); else this.updateSweepSource();
@@ -478,22 +482,26 @@ export class RadarImagery {
   };
 
   async refreshData() {
+    const epoch=this.selectionEpoch;
     await this.mosaic?.refreshData().catch(error => this.options.onNotice?.(`MRMS backup unavailable: ${error instanceof Error ? error.message : String(error)}`));
+    if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch)return;
     const failures: string[] = [];
     await Promise.all(this.activeIds.map(async id => {
       try {
         const response = await request(radarCapabilities(id), this.lifetime.signal);
-        const capabilities = await response.text(), layer = radarProductLayer(capabilities, id,this.options.radarField);
+        const capabilities = await response.text();if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch||!this.activeIds.includes(id))return;const layer = radarProductLayer(capabilities, id,this.options.radarField);
         const times = publishedTimes(capabilities, layer);
         const runtime = this.runtimes.get(id) ?? { layer, times: [], selected: null, activeLayer: null, serial: 0 };
         runtime.layer = layer; runtime.times = times; this.runtimes.set(id, runtime);
         await this.loadNewestUsable(id);
-      } catch (error) { const reason = error instanceof Error ? error.message : String(error); this.failures.set(id, reason); failures.push(`${radarShortId(id)}: ${reason}`); }
+      } catch (error) { if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch||!this.activeIds.includes(id))return;const reason = error instanceof Error ? error.message : String(error); this.failures.set(id, reason); failures.push(`${radarShortId(id)}: ${reason}`); }
     }));
+    if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch)return;
     const primarySelected = this.activeIds[0] ? this.runtimes.get(this.activeIds[0])?.selected : null;
     if (this.mosaic && primarySelected !== null && primarySelected !== undefined) {
       await this.mosaic.setMRMSTimestamp(primarySelected / 1000).catch(error => this.options.onNotice?.(`MRMS backup: ${error instanceof Error ? error.message : String(error)}`));
     }
+    if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch)return;
     this.emit();
     if (this.activeIds.length && failures.length === this.activeIds.length) this.options.onError(`${this.sourceLabel}: ${failures.join('; ')}`);
     if (failures.length) this.options.onNotice?.(`Some selected radars are unavailable: ${failures.join('; ')}`);
@@ -560,29 +568,34 @@ export class RadarImagery {
   }
 
   private async applyRadarSelection(next: string[]) {
+    if(this.lifetime.signal.aborted)return;const epoch=++this.selectionEpoch;
     const removed = this.activeIds.filter(id => !next.includes(id));
     for (const id of removed) {
       this.siteFrames.get(id)?.abort(); this.siteFrames.delete(id);
       const runtime = this.runtimes.get(id); if (runtime?.activeLayer) this.remove(runtime.activeLayer);
-      this.runtimes.delete(id); this.paletteFallbackSites.delete(id);
+      this.runtimes.delete(id); this.paletteFallbackSites.delete(id);this.failures.delete(id);
     }
     this.activeIds = [...new Set(next)].slice(0, 3);
     this.currentLoadedTimeKey = this.activeIds[0] ? (this.runtimes.get(this.activeIds[0])?.selected ?? null) : null;
     this.refreshMarkerState();
+    this.emit();
     for (const id of this.activeIds) {
+      if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch)return;
       if (this.runtimes.has(id)) continue;
       try {
         const response = await request(radarCapabilities(id), this.lifetime.signal), capabilities = await response.text();
+        if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch||!this.activeIds.includes(id))return;
         const layer = radarProductLayer(capabilities, id,this.options.radarField), times = publishedTimes(capabilities, layer);
         this.runtimes.set(id, { layer, times, selected: null, activeLayer: null, serial: 0 });
         await this.loadNewestUsable(id);
-      } catch (error) { this.options.onError(`${radarShortId(id)} radar: ${error instanceof Error ? error.message : String(error)}`); }
+      } catch (error) { if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch)return;this.options.onError(`${radarShortId(id)} radar: ${error instanceof Error ? error.message : String(error)}`); }
     }
+    if(this.lifetime.signal.aborted||epoch!==this.selectionEpoch)return;
     this.currentLoadedTimeKey = this.activeIds[0] ? (this.runtimes.get(this.activeIds[0])?.selected ?? null) : null;
     this.emit();
   }
 
-  private remove(id: string) { if (this.map.getLayer(id)) this.map.removeLayer(id); if (this.map.getSource(id)) this.map.removeSource(id); this.owned.delete(id); }
+  private remove(id: string) { if (this.map.getLayer(id)) this.map.removeLayer(id); if (this.map.getSource(id)) this.map.removeSource(id); this.owned.delete(id);forgetRaster(this.map,id); }
 
   private async radarResponse(siteId: string, layer: string, time: number, view: ReturnType<typeof viewportRequest>, signal: AbortSignal): Promise<Response> {
     if(this.options.radarField&&this.options.radarField!=='reflectivity')return request(radarImageRequest(siteId,layer,time,view.mercator,view.width,view.height,false),signal);
@@ -630,6 +643,7 @@ export class RadarImagery {
       });
       if (signal.aborted || serial !== runtime.serial) return;
       if (!currentRadarTime(time)) throw Error(`${siteId} frame expired during loading`);
+      rememberRaster(this.map,next,{kind:'wms',request:radarImageRequest(siteId,runtime.layer,time,view.mercator,view.width,view.height,(!this.options.radarField||this.options.radarField==='reflectivity')&&!this.paletteFallbackSites.has(siteId))});
       const old = runtime.activeLayer; runtime.activeLayer = next; this.map.setPaintProperty(next, 'raster-opacity', this.opacity); if (old) this.remove(old);
       await new Promise<void>(resolve => { const done = () => { this.map.off('render', done); signal.removeEventListener('abort', done); resolve(); }; this.map.once('render', done); signal.addEventListener('abort', done, { once: true }); this.map.triggerRepaint(); });
       if (!signal.aborted && serial === runtime.serial) {

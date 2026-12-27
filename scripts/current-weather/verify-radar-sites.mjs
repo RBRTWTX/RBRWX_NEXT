@@ -10,7 +10,7 @@ const ts = require('../broadcast/vendor/typescript/typescript.cjs');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rbrwx-radar-sites-test-'));
 
 try {
-  for (const file of ['model', 'observations', 'public-imagery']) {
+  for (const file of ['model', 'observations', 'public-imagery-raster', 'public-imagery']) {
     const input = fs.readFileSync(new URL(`src/current-weather/${file}.ts`, root), 'utf8');
     fs.writeFileSync(path.join(temp, `${file}.js`), ts.transpileModule(input, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },

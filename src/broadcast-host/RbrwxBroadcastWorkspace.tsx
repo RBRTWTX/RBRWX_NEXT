@@ -389,7 +389,7 @@ function OperatorWorkspace({
   useGraphicRadarMap(synoptic.map,forecast.active&&radar.enabled);
   const isManualGraphic=forecast.template==='blank'||forecast.template==='need-to-know';
   const dataStatus=forecast.active?(isManualGraphic?'Operator graphic · no automatic weather data':forecast.message):synoptic.active?synoptic.snapshot.status:qpf.active?qpf.snapshot.message:weather.product==='map'?healthMessage:weather.snapshot.message;
-  const waiting=(!forecast.active||radar.enabled)&&!synoptic.map||forecast.active&&!isManualGraphic&&forecast.status==='loading'||synoptic.active&&!synoptic.snapshot.payload&&!synoptic.snapshot.status.startsWith('UNAVAILABLE')||qpf.active&&!qpf.snapshot.issueTime&&!/unavailable/i.test(qpf.snapshot.message)||!forecast.active&&!qpf.active&&!synoptic.active&&weather.product!=='map'&&weather.snapshot.status==='loading';
+  const waiting=(!forecast.active||radar.enabled)&&!synoptic.map||forecast.active&&!isManualGraphic&&forecast.status==='loading'||synoptic.active&&((!synoptic.snapshot.payload&&!synoptic.snapshot.status.startsWith('UNAVAILABLE'))||/^(Loading|Discovering|Changing)/.test(synoptic.snapshot.status))||qpf.active&&/^Loading /.test(qpf.snapshot.message)||!forecast.active&&!qpf.active&&!synoptic.active&&weather.product!=='map'&&weather.snapshot.status==='loading';
   const [outputSettings,setOutputSettings]=useOutputSettings();
   const mapStyles=useMapStyleLibrary(synoptic.map);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -397,7 +397,7 @@ function OperatorWorkspace({
   const [contentTab, setContentTab] = useState<ContentTab>('scenes');
   const [popoutMessage, setPopoutMessage] = useState('');
   useEffect(()=>{let stopped=false;const check=async()=>{try{const open=await invoke<boolean>('canvas_window_open');if(!stopped&&typeof open==='boolean')setPopoutMessage(open?'CANVAS WINDOW OPEN':'');}catch{}};void check();const timer=setInterval(()=>void check(),2000);return()=>{stopped=true;clearInterval(timer);};},[]);
-  useEffect(()=>{const key=(event:KeyboardEvent)=>{const target=event.target as HTMLElement|null;if(document.querySelector('.export-studio-dialog[open]')||target?.isContentEditable||target?.closest('input,textarea,select')||!(event.ctrlKey||event.metaKey))return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();onAirCommand(k==='y'||event.shiftKey?'edit:redo':'edit:undo');}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onAirCommand]);
+  useEffect(()=>{const key=(event:KeyboardEvent)=>{const target=event.target as HTMLElement|null;if(document.querySelector('dialog[open]')||target?.isContentEditable||target?.closest('input,textarea,select')||!(event.ctrlKey||event.metaKey))return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();onAirCommand(k==='y'||event.shiftKey?'edit:redo':'edit:undo');}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onAirCommand]);
   const popoutOpen = popoutMessage === 'CANVAS WINDOW OPEN';
   const zoomLabel = useMemo(() => camera.zoom.toFixed(1), [camera.zoom]);
 

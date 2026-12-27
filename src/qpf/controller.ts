@@ -135,7 +135,7 @@ export class QpfController {
     this.beforeId = beforeId;
     this.ensureLayer();
     if (this.refreshTimer) clearInterval(this.refreshTimer);
-    this.refreshTimer = setInterval(() => { if (this.product) void this.load(true); }, CACHE_MAX_AGE_MS);
+    this.refreshTimer = setInterval(() => { if (this.product&&!this.snapshot.message.startsWith('Loading')) void this.load(true); }, CACHE_MAX_AGE_MS);
     if (this.product) void this.load(false);
     return () => {
       if (this.map !== map) return;
@@ -163,7 +163,7 @@ export class QpfController {
       return;
     }
     this.emit({
-      ...this.snapshot,
+      ...(changed?initialQpfSnapshot:this.snapshot),
       active: true,
       product,
       opacity: this.opacity,

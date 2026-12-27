@@ -21,7 +21,7 @@ export function OnAirProvider({children}:{children:ReactNode}){
  const controllers=useMemo(()=>OVERLAYS.map((layer,i)=>new SynopticRuntime(value=>setOverlays(old=>old.map((s,j)=>i===j?value:s)),`rbrwx-onair-${layer.id}`)),[]);
  useEffect(()=>{try{localStorage.setItem('rbrwx-onair-objects-v1',JSON.stringify(byScene));}catch{}},[byScene]);
  useEffect(()=>{setMode('none');setEnabled({});},[scene]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setMode('none');};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))setMode('none');};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  useEffect(()=>{if(!map)return;const release=controllers.map(c=>c.connect(map));return()=>release.forEach(f=>f());},[map,controllers]);
  useEffect(()=>{controllers.forEach((c,i)=>c.select(enabled[OVERLAYS[i].id]?PRODUCTS.find(p=>p.id===OVERLAYS[i].product)!:null,{...defaults(),opacity:.6,labels:OVERLAYS[i].id==='cone'}));},[enabled,controllers]);
  useEffect(()=>{const timer=setInterval(()=>controllers.forEach((c,i)=>{if(enabled[OVERLAYS[i].id])void c.refresh();}),60000);return()=>clearInterval(timer);},[controllers,enabled]);

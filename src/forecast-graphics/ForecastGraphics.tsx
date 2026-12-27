@@ -296,7 +296,7 @@ export function ForecastGraphicsProvider({
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (document.querySelector('.export-studio-dialog[open],.asset-studio-dialog[open]') || !active || !selectedId || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
+      if (document.querySelector('dialog[open]') || !active || !selectedId || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
       const target = event.target as HTMLElement | null;
       if (target?.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
       event.preventDefault();

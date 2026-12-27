@@ -81,3 +81,64 @@
 .export-studio-dialog :is(.export-inspector,.export-preview-controls) button[aria-pressed=true]{background:#286bb1;border-color:#76a8e1;color:white}
 .export-studio-dialog .export-inspector :is(input:not([type=range]):not([type=color]):not([type=checkbox]),select,textarea){background:#191c20;border-color:#555e67}
 .export-studio-dialog .export-inspector input[type=range]{accent-color:#478bd0}
+
+/* Shared operator dialog chrome. Do not target the actual broadcast canvas,
+   title/key art, export composition, or graphic/asset design previews. */
+.rbrwx-broadcast-workspace .program-title-dialog:not(.export-studio-dialog){
+ max-height:calc(100dvh - 24px);max-width:calc(100vw - 24px);box-sizing:border-box
+}
+.rbrwx-broadcast-workspace .program-title-dialog:not(.export-studio-dialog) .program-title-dialog-inner{
+ max-height:calc(100dvh - 26px);min-height:0;overflow:hidden
+}
+.program-title-dialog .program-title-dialog-inner> :is(header,footer,nav,.workstation-presets){flex-shrink:0;min-width:0}
+.program-title-dialog .program-title-dialog-inner> :is(header,footer),.rbrwx-broadcast-workspace .output-dialog :is(header,footer){padding:12px 16px;gap:10px}
+.program-title-dialog .program-title-dialog-inner>header>div{min-width:0;overflow-wrap:anywhere}
+.program-title-dialog .program-title-dialog-inner>footer{flex-wrap:wrap}
+.program-title-dialog .program-title-dialog-inner>footer>small{flex:1;min-width:160px}
+.program-title-dialog .program-title-dialog-inner>nav{padding:8px 16px;gap:5px;overflow:auto;max-height:96px;align-content:start;background:#292e35}
+.program-title-dialog .program-title-dialog-inner>nav>button{white-space:normal;min-height:34px;flex-shrink:0}
+.program-title-dialog .program-title-dialog-body,.program-title-dialog .operator-context-body,.program-title-dialog .asset-studio-main,.program-title-dialog .profile-diagnostic-body{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.rbrwx-broadcast-workspace .program-title-dialog .operator-context-body{max-height:none;flex:1 1 auto;padding:16px}
+.program-title-dialog .program-title-dialog-body{padding:12px 16px}
+.program-title-dialog .program-title-preview{flex:0 0 auto;min-width:0;margin:10px 16px}
+.program-title-dialog :is(.program-title-dialog-body,.operator-context-body,.asset-studio-main,.profile-diagnostic-body,.export-inspector,.workstation-presets,.program-title-dialog-inner>nav,.program-title-dialog-inner>header,.program-title-dialog-inner>footer) button:not(.asset-grid button):not(.studio-icon-grid button){
+ border-color:#59616b;border-radius:3px;min-width:0
+}
+.program-title-dialog :is(.program-title-dialog-body,.operator-context-body,.asset-studio-main,.profile-diagnostic-body,.export-inspector,.workstation-presets,.program-title-dialog-inner>nav,.program-title-dialog-inner>header,.program-title-dialog-inner>footer) button:hover:not(:disabled):not([aria-pressed=true]){
+ background-color:#3c4857;border-color:#7898b7
+}
+.program-title-dialog :is(.program-title-dialog-body,.operator-context-body,.asset-studio-main,.profile-diagnostic-body,.export-inspector,.workstation-presets,.program-title-dialog-inner>nav) button[aria-pressed=true]{background-color:#286bb1;border-color:#76a8e1;color:white}
+.program-title-dialog :is(.program-title-dialog-body,.operator-context-body,.asset-studio-main,.profile-diagnostic-body,.export-inspector,.workstation-presets) :is(input:not([type=color]):not([type=range]):not([type=checkbox]):not([type=radio]),select,textarea){
+ box-sizing:border-box;background:#191c20;border:1px solid #545d67;color:#f3f5fa;border-radius:3px;max-width:100%;min-width:0
+}
+.program-title-dialog :is(input[type=checkbox],input[type=radio]){width:16px!important;height:16px!important;min-height:0!important;min-width:16px!important;margin:0;padding:0;accent-color:#478bd0;flex:none}
+.program-title-dialog label:has(>input:is([type=checkbox],[type=radio])){display:flex;flex-direction:row;align-items:center;gap:8px;min-height:24px}
+.program-title-dialog input[type=range]{accent-color:#478bd0;min-height:18px;margin:2px 0;padding:0}
+.rbrwx-broadcast-workspace :is(.program-title-dialog,.output-dialog) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid #83beff;outline-offset:1px}
+.rbrwx-broadcast-workspace :is(.program-title-dialog,.output-dialog) button:disabled{opacity:.48;cursor:not-allowed}
+.rbrwx-broadcast-workspace .output-dialog button{background:#343941;border-color:#59616b;border-radius:3px}
+.rbrwx-broadcast-workspace .output-dialog button[aria-pressed=true]{background:#286bb1;border-color:#76a8e1;box-shadow:none}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>button,.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>details>summary{background:#30343a;border-color:#505660;border-radius:3px}
+.rbrwx-broadcast-workspace .operator-tools-body .onair-toolbar>details[open]>summary{background:#286bb1;border-color:#76a8e1}
+.program-title-dialog .profile-diagnostic-body{min-height:0;overflow:auto}
+.program-title-dialog .profile-diagnostic-body table{overflow-wrap:anywhere}
+.export-studio-dialog .export-preview-heading{gap:8px;align-items:center;flex-wrap:wrap}
+.export-studio-dialog .export-inspector>*{flex-shrink:0}
+.export-studio-dialog .export-inspector{scrollbar-gutter:stable}
+.export-studio-dialog .export-status{min-width:120px}
+@media(max-height:740px){
+ .program-title-dialog .program-title-dialog-inner> :is(header,footer){padding:8px 12px}
+ .program-title-dialog .program-title-dialog-inner>nav{padding:6px 12px;max-height:82px}
+ .program-title-dialog .program-title-preview{margin:6px 12px}
+ .program-title-dialog .workstation-presets{margin:0 12px 5px;padding:5px}
+ .workstation-presets .workstation-preset-tabs{max-height:60px}
+ .program-title-dialog .studio-live-preview{height:128px}
+}
+@media(max-width:800px){
+ .rbrwx-broadcast-workspace .studio-object-layout,.asset-studio-main{grid-template-columns:minmax(0,1fr)}
+ .asset-inspector{border-left:0;padding-left:0;border-top:1px solid #505760;padding-top:10px}
+ .export-studio-dialog .export-studio-body{grid-template-rows:minmax(210px,1fr) minmax(160px,1fr);overflow:auto}
+ .program-title-dialog .program-title-dialog-body{padding:10px}
+}
+
+.export-format-symbol,.export-layout-sample{pointer-events:none}

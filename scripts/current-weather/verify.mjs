@@ -6,7 +6,7 @@ const manifest=JSON.parse(fs.readFileSync(new URL('scripts/current-weather/paylo
 for(const [file,digest] of Object.entries(manifest.files))assert.equal(canonicalSha256File(new URL(file,root)),digest,`Current Weather integrity: ${file}`);
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'rbrwx-current-test-'));
 try{
- for(const file of ['model','observations','public-imagery','controller']){const input=fs.readFileSync(new URL(`src/current-weather/${file}.ts`,root),'utf8');fs.writeFileSync(path.join(temp,file+'.js'),ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText);}
+ for(const file of ['model','observations','public-imagery-raster','public-imagery','controller']){const input=fs.readFileSync(new URL(`src/current-weather/${file}.ts`,root),'utf8');fs.writeFileSync(path.join(temp,file+'.js'),ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText);}
  fs.copyFileSync(new URL('src/current-weather/palettes.json',root),path.join(temp,'palettes.json'));
  const m=require(path.join(temp,'model.js')),o=require(path.join(temp,'observations.js')), {CurrentWeatherController}=require(path.join(temp,'controller.js'));
  const now=Date.now();assert.equal(m.freshness(null,15),'unavailable');assert.equal(m.freshness(now+600000,15),'unavailable');assert.equal(m.freshness(now-3600000,15,true),'stale');assert.equal(m.freshness(now,15,true),'cached');assert.equal(m.freshness(now,15),'fresh');
