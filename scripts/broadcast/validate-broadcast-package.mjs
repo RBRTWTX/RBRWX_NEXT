@@ -131,7 +131,7 @@ for (const relative of hostFiles) {
   if (hasDynamicNonliteral) fail(`${relative} uses a non-literal dynamic import/require.`);
   for (const spec of specs) {
     if (!spec.startsWith('.')) {
-      if (!['react', '@tauri-apps/api/core', 'maplibre-gl'].includes(spec) && !spec.startsWith('react/') && !(relative==='src/broadcast-host/OutputSettings.tsx' && spec==='html-to-image')) fail(`${relative} imports unexpected external module ${spec}.`);
+      if (!['react', '@tauri-apps/api/core', 'maplibre-gl'].includes(spec) && !spec.startsWith('react/') && !(relative==='src/broadcast-host/OutputSettings.tsx' && spec==='html-to-image') && !(relative==='src/broadcast-host/ExportStudio.tsx' && spec==='react-dom')) fail(`${relative} imports unexpected external module ${spec}.`);
       continue;
     }
     const resolved = normalizeResolvedImport(relative, spec);

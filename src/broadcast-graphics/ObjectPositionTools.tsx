@@ -1,0 +1,6 @@
+import {ALIGNMENTS,alignBox,nudgeBox,type Alignment,type EditorBox} from './editorAlignment';
+/** Shared inspector-only controls use normalized geometry; callers convert to their
+ * own coordinate system and persist through the existing editor commands. */
+export function ObjectPositionTools({box,change,disabled=false,inset=0,alignments,caption='Align object'}:{box:EditorBox;change:(box:EditorBox)=>void;disabled?:boolean;inset?:number;alignments?:readonly Alignment[];caption?:string}){
+ return <div className="editor-position-tools"><div className="studio-actions editor-alignment-controls" aria-label={caption}>{ALIGNMENTS.filter(([id])=>!alignments||alignments.includes(id)).map(([id,label])=><button type="button" key={id} disabled={disabled} onClick={()=>change(alignBox(box,id,inset))}>{label}</button>)}</div><div className="studio-actions editor-alignment-controls" aria-label="Nudge object">{([['←','Nudge left',-1,0],['↑','Nudge up',0,-1],['↓','Nudge down',0,1],['→','Nudge right',1,0]] as const).map(([icon,label,x,y])=><button type="button" key={label} aria-label={label} title={label+' (1% · Shift 5%)'} disabled={disabled} onClick={e=>change(nudgeBox(box,x*(e.shiftKey?5:1),y*(e.shiftKey?5:1)))}>{icon}</button>)}<small>1% · Shift 5%</small></div></div>;
+}

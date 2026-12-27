@@ -1,3 +1,4 @@
+mod diagnostics;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{path::{Component, Path, PathBuf}, sync::Mutex};
@@ -401,6 +402,7 @@ pub fn run() {
         .manage(CanvasBridgeState::default())
         .invoke_handler(tauri::generate_handler![
             runtime_contract,
+            diagnostics::native_diagnostics,
             save_program_png,
             fetch_noaa_hazard,
             report_map_health,

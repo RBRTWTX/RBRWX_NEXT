@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {createServer} from 'vite';import {chromium} from 'playwright';
+import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {createServer} from 'vite';import {chromium} from 'playwright';import {encode} from 'fast-png';
 const out=path.resolve(process.env.RBRWX_RENDER_OUT??'render-results');fs.mkdirSync(out,{recursive:true});
 const server=await createServer({server:{hmr:false,watch:null,host:'127.0.0.1',port:0}});await server.listen();let browser;
 try{
@@ -6,7 +6,7 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:900},ignoreHTTPSErrors:true}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{if(cmd==='list_graphic_assets')return [{name:'fixture.svg',kind:'svg',path:'svg/fixture.svg'}];if(cmd==='read_graphic_asset')return 'data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#244572"/><text x="12" y="40" fill="white" font-size="24">TEST</text></svg>');if(cmd==='save_program_png'){window.__testPng=args.data;return 'TEST.png';}if(cmd==='report_map_health')return null;throw Error('Fixture command '+cmd);}};});
  // Stable synthetic basemap: test the real MapLibre/PNG pipeline without depending on the tile provider.
- const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=','base64');
+ const pixel=Buffer.from(encode({width:16,height:16,channels:4,data:new Uint8Array(16*16*4)}));
  await page.route('**/*',r=>{const u=new URL(r.request().url()),headers={'access-control-allow-origin':'*'};if(u.hostname==='127.0.0.1')return r.continue();if(u.hostname==='tiles.openfreemap.org'){if(u.pathname==='/planet')return r.fulfill({headers,json:{tilejson:'2.2.0',minzoom:0,maxzoom:14,tiles:['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf'],vector_layers:[]}});if(u.pathname.startsWith('/fixture/'))return r.fulfill({headers,contentType:'application/x-protobuf',body:Buffer.alloc(0)});if(u.pathname.includes('/sprites/'))return u.pathname.endsWith('.json')?r.fulfill({headers,json:{}}):r.fulfill({headers,contentType:'image/png',body:pixel});if(u.pathname.includes('/natural_earth/'))return r.fulfill({headers,contentType:'image/png',body:pixel});}return r.abort();});
  await page.goto(server.resolvedUrls.local[0]);const stage=page.locator('.operator-canvas-stage'),banner=stage.locator('.program-title-layer .broadcast-title'),dlg=page.getByRole('dialog',{name:'Title key editor'});await banner.waitFor();const original=await banner.locator('.broadcast-title-name').textContent();
  const open=()=>page.getByRole('button',{name:'TITLE KEY',exact:true}).click(),close=()=>dlg.getByRole('button',{name:'Done',exact:true}).click();

@@ -69,3 +69,6 @@
 .workspace-recovery details{margin-top:18px;border-top:1px solid #48515d;padding-top:12px}
 .workspace-recovery details summary{cursor:pointer;margin-bottom:12px}
 .workspace-recovery .workspace-config-controls button{font-size:12px;padding:6px 8px}
+.program-title-dialog .editor-position-tools{display:grid;gap:5px;margin:6px 0}
+.program-title-dialog .editor-position-tools .editor-alignment-controls{margin:0;align-items:center}
+.program-title-dialog .editor-position-tools small{margin-left:4px;color:var(--ui-muted,#aeb9c4)}

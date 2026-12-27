@@ -10,3 +10,15 @@ export function alignBox<T extends {x:number;y:number;w:number;h:number}>(box:T,
  else if(alignment==='top')next.y=yInset;else if(alignment==='middle')next.y=yMax/2;else if(alignment==='bottom')next.y=yMax-yInset;
  return next;
 }
+
+export type EditorBox={x:number;y:number;w:number;h:number};
+export type EditorFrame={width:number;height:number};
+export function relativeBox(box:EditorBox,frame:EditorFrame):EditorBox{
+ return {x:box.x/frame.width*100,y:box.y/frame.height*100,w:box.w/frame.width*100,h:box.h/frame.height*100};
+}
+export function absoluteBox(box:EditorBox,frame:EditorFrame):EditorBox{
+ return {x:box.x*frame.width/100,y:box.y*frame.height/100,w:box.w*frame.width/100,h:box.h*frame.height/100};
+}
+export function nudgeBox<T extends EditorBox>(box:T,dx:number,dy:number):T{
+ return {...box,x:Math.min(Math.max(0,100-box.w),Math.max(0,box.x+dx)),y:Math.min(Math.max(0,100-box.h),Math.max(0,box.y+dy))};
+}

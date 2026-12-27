@@ -1,3 +1,4 @@
+import {ObjectPositionTools} from './ObjectPositionTools';
 import {EditHistory} from './EditHistory';
 import type {HistoryAction} from './sceneDocuments';
 import {useRef,useEffect,useState,type ReactNode,type CSSProperties} from 'react';
@@ -38,6 +39,7 @@ export function ResizeBox({history,box,edit,textOnly=false,label,children,classN
  {edit&&controls&&<div className="wx-inline-controls" style={box.y>60?{top:'auto',bottom:0}:undefined} role="group" aria-label={`${label} sizing`} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape')setControls(false);}}>
  <label>Text size<input aria-label={`${label} text size`} type="range" min="25" max="400" value={Math.round((box.fontScale??1)*100)} onChange={e=>edit({...box,fontScale:Number(e.target.value)/100})}/></label>
  <label>Width<input aria-label={`${label} width`} type="range" min="10" max={100-box.x} value={box.width} onChange={e=>edit({...box,width:Number(e.target.value)})}/></label>
+ {ref.current&&ref.current.parentElement&&<ObjectPositionTools box={{x:box.x,y:safeY??box.y,w:box.width,h:box.height??ref.current.getBoundingClientRect().height/Math.max(1,ref.current.parentElement.getBoundingClientRect().height)*100}} change={next=>edit({...box,x:next.x,y:next.y})}/>}
  {history&&<EditHistory act={history}/>}
  <span>Click text to edit. Right-click for size and position controls; Alt-drag sizes text.</span><button type="button" onClick={()=>setControls(false)}>Done</button>
  </div>}

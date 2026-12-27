@@ -6,10 +6,15 @@ export type WeatherCondition=typeof CONDITIONS[number];
 export type AssetBox={x:number;y:number;w:number;h:number};
 export const ASSET_BINDINGS=['manual','scene','valid','model','location','observed-temperature','observed-condition','observed-humidity','observed-wind','observation-time','station','forecast-period','forecast-temperature','forecast-precip-chance','forecast-condition','forecast-wind','forecast-valid','alert-event','alert-area','alert-expires'] as const;
 export type AssetBinding=typeof ASSET_BINDINGS[number];
-export type AssetLayer={id:string;kind:'text'|'image'|'shape';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding;hidden?:boolean;locked?:boolean;opacity?:number;background?:string;font?:string;weight?:string;size?:number;align?:'left'|'center'|'right';prefix?:string;suffix?:string};
+export type AssetLayer={id:string;kind:'text'|'image'|'shape';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding;hidden?:boolean;locked?:boolean;opacity?:number;background?:string;font?:string;weight?:string;size?:number;align?:'left'|'center'|'right';prefix?:string;suffix?:string;missing?:'dash'|'unavailable'|'blank';letterCase?:'original'|'upper'|'lower'};
 export type AssetBindingValues=Partial<Record<AssetBinding,string>>;
 export function resolveAssetTemplate(template:AssetTemplate,values:AssetBindingValues):AssetTemplate{
- return {...template,layers:template.layers?.map(layer=>({...layer,text:layer.binding==='manual'?layer.text:values[layer.binding]===undefined?'—':(layer.prefix??'')+values[layer.binding]+(layer.suffix??'')}))};
+ return {...template,layers:template.layers?.map(layer=>{
+  const raw=layer.binding==='manual'?layer.text:values[layer.binding];
+  if(raw===undefined||layer.binding!=='manual'&&!raw.trim())return {...layer,text:layer.missing==='blank'?'':layer.missing==='unavailable'?'Unavailable':'—'};
+  const formatted=layer.letterCase==='upper'?raw.toUpperCase():layer.letterCase==='lower'?raw.toLowerCase():raw;
+  return {...layer,text:layer.binding==='manual'?formatted:(layer.prefix??'')+formatted+(layer.suffix??'')};
+ })};
 }
 export type AssetTemplate={id:string;name:string;design:'image'|'lower-third'|'card'|'banner'|'composition';path:string;headline:string;body:string;color:string;background:string;box:AssetBox;trigger:'manual'|'scene'|'alert';scene:string;event:string;layers?:AssetLayer[]};
 export type AssetSettings={templates:AssetTemplate[];icons:Partial<Record<WeatherCondition,string>>};
@@ -44,4 +49,24 @@ export function activeAlertTemplate(templates:AssetTemplate[],items:EwxAlert[],s
 export function eligibleForecastPeriod<T extends {startTime:string;endTime:string}>(periods:readonly T[],issued:number|null|undefined,now:number):T|undefined{
  if(!issued||!Number.isFinite(issued)||issued>now+300000||now-issued>86400000)return undefined;
  return periods.find(p=>Date.parse(p.startTime)<=now&&Date.parse(p.endTime)>now);
+}
+
+
+export type AssetTags=Record<string,string[]>;
+export function editAssetTags(tags:AssetTags,paths:readonly string[],input:string,remove=false):AssetTags{
+ const tokens=[...new Set(input.split(',').map(t=>t.trim().toLowerCase().slice(0,36)).filter(Boolean))].slice(0,12);
+ if(!tokens.length)return tags;
+ const next={...tags};
+ for(const path of paths){
+  if(!path||path==='__proto__'||path==='constructor'||path==='prototype')continue;
+  const existing=Object.hasOwn(next,path)&&Array.isArray(next[path])?next[path]:[];
+  const values=remove?existing.filter(t=>!tokens.includes(t)):[...new Set([...existing,...tokens])].slice(0,24);
+  if(values.length)next[path]=values;else delete next[path];
+ }
+ return next;
+}
+export const TEMPLATE_STARTERS=['Observed conditions','Forecast period','Weather briefing'] as const;
+export function starterTemplate(id:string,kind:typeof TEMPLATE_STARTERS[number]):AssetTemplate{
+ const rows:AssetBinding[]=kind==='Observed conditions'?['location','observed-temperature','observed-condition','observation-time']:kind==='Forecast period'?['forecast-period','forecast-temperature','forecast-condition','forecast-valid']:['scene','valid','model'];
+ return {...newTemplate(id),name:kind,design:'composition',box:{x:3,y:63,w:39,h:34},layers:rows.map((binding,i)=>({id:id+'-'+i,kind:'text',text:'',path:'',binding,box:{x:5,y:4+i*92/rows.length,w:90,h:92/rows.length-2},color:'#ffffff',size:i===1?1.6:1,weight:'700',align:'left',missing:'unavailable'}))};
 }

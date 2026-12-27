@@ -63,3 +63,7 @@
 .asset-composition-layer.asset-layer-editable{pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed #a2d8ee}
 .asset-composition-layer.asset-layer-selected{outline:2px solid #59aaff;overflow:visible}
 .asset-layer-corner{position:absolute;bottom:-4px;right:-4px;width:10px;height:10px;background:#4a9efa;border:1px solid white;cursor:nwse-resize;touch-action:none}
+.asset-bulk-tools{display:grid;gap:8px;padding:10px;border:1px solid #46505a;background:#20252b;border-radius:4px;margin-bottom:8px}
+.asset-bulk-conditions{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:5px}
+.asset-bulk-conditions label{display:flex;align-items:center;gap:6px}
+.asset-grid .asset-tags{color:#9cb7cc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

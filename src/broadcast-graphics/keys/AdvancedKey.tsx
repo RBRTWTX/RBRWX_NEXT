@@ -7,7 +7,7 @@ export const KEY_FIELDS=['headline','time','subtitle','badge','logo'] as const;
 export type KeyField=typeof KEY_FIELDS[number];
 export const KEY_BINDINGS=['automatic','manual','scene','valid','subtitle','product'] as const;
 export type KeyBinding=typeof KEY_BINDINGS[number];
-export type KeyTextLayer={x:number;y:number;w:number;h:number;size:number;visible:boolean;binding:KeyBinding;text:string;imagePath?:string;color?:string;font:string;weight:string;align:'left'|'center'|'right'};
+export type KeyTextLayer={x:number;y:number;w:number;h:number;size:number;visible:boolean;locked?:boolean;binding:KeyBinding;text:string;imagePath?:string;color?:string;font:string;weight:string;align:'left'|'center'|'right'};
 export type AdvancedKeyDesign={height:number;fields:Record<KeyField,KeyTextLayer>};
 export type KeyValues={headline:string;time?:string;subtitle?:string;badge?:string;logo?:string;scene:string;product:string;valid?:string};
 const finite=(v:unknown,f:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):f;
@@ -19,7 +19,7 @@ export function defaultAdvancedKey():AdvancedKeyDesign{
 export function normalizeAdvancedKey(value?:Partial<AdvancedKeyDesign>):AdvancedKeyDesign{
  const base=defaultAdvancedKey(),fields={...base.fields};
  for(const id of KEY_FIELDS){const v=value?.fields?.[id],f=base.fields[id];if(!v)continue;const w=finite(v.w,f.w,5,100),h=finite(v.h,f.h,8,100);
- fields[id]={x:finite(v.x,f.x,0,100-w),y:finite(v.y,f.y,0,100-h),w,h,size:finite(v.size,f.size,.5,8),visible:typeof v.visible==='boolean'?v.visible:f.visible,binding:KEY_BINDINGS.includes(v.binding)?v.binding:f.binding,text:typeof v.text==='string'?v.text.slice(0,220):f.text,imagePath:typeof v.imagePath==='string'?v.imagePath.slice(0,500):undefined,color:color(v.color),font:BAR_FONTS.some(a=>a.id===v.font)?v.font:'inherit',weight:['400','600','700','900'].includes(v.weight)?v.weight:f.weight,align:['left','center','right'].includes(v.align)?v.align:f.align};}
+ fields[id]={x:finite(v.x,f.x,0,100-w),y:finite(v.y,f.y,0,100-h),w,h,locked:v.locked===true||undefined,size:finite(v.size,f.size,.5,8),visible:typeof v.visible==='boolean'?v.visible:f.visible,binding:KEY_BINDINGS.includes(v.binding)?v.binding:f.binding,text:typeof v.text==='string'?v.text.slice(0,220):f.text,imagePath:typeof v.imagePath==='string'?v.imagePath.slice(0,500):undefined,color:color(v.color),font:BAR_FONTS.some(a=>a.id===v.font)?v.font:'inherit',weight:['400','600','700','900'].includes(v.weight)?v.weight:f.weight,align:['left','center','right'].includes(v.align)?v.align:f.align};}
  return {height:finite(value?.height,base.height,4,20),fields};
 }
 export function resolveKeyText(id:KeyField,layer:KeyTextLayer,values:KeyValues):string{

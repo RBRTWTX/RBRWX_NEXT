@@ -89,3 +89,9 @@
 .export-observed-credit{flex-shrink:0;white-space:normal}
 /* Explicit custom legend paint survives the export-specific attached layout. */
 .export-element--title .broadcast-title-detail>.broadcast-legend[style*="--legend-background"]{background:var(--legend-background);border:1px solid var(--legend-border,transparent);padding:.4em .55em}
+.export-batch-options{display:grid;gap:7px;margin:12px 0;padding:10px;border:1px solid #46515b;border-radius:4px}
+.export-batch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.export-batch-grid label{display:flex;align-items:center;gap:7px;min-width:0}
+.export-batch-grid small,.batch-results small{display:block;overflow-wrap:anywhere}
+.batch-results{display:grid;gap:5px;max-height:210px;overflow:auto}
+.batch-results>div{padding:5px;border-top:1px solid #46515b}
