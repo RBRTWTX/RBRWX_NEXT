@@ -87,3 +87,5 @@
 .export-media-credits>.export-attribution,.export-observed-credit{position:static;box-sizing:border-box;max-width:100%;font:600 clamp(10px,.72cqw,18px)/1.18 Arial;color:#f0f5fc;background:#152636e8;padding:.3em .65em;border-radius:.3em;overflow-wrap:anywhere}
 .export-media-credits>.export-attribution{margin-left:auto;text-align:right}
 .export-observed-credit{flex-shrink:0;white-space:normal}
+/* Explicit custom legend paint survives the export-specific attached layout. */
+.export-element--title .broadcast-title-detail>.broadcast-legend[style*="--legend-background"]{background:var(--legend-background);border:1px solid var(--legend-border,transparent);padding:.4em .55em}

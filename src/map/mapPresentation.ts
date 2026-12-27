@@ -64,10 +64,14 @@ export function mapPresentationProperties(profile:MapPresentation):Property[]{
  }
  // Weather-owned temperature layers are attached after the basemap; use the
  // same logical presentation scale while retaining their independent data.
- for(const [id,base] of [
-  ['rbrwx-overlay-temperature-labels',['interpolate',['linear'],['zoom'],3,13,7,16,10,19,14,22]],
-  ['rbrwx-current-observation-labels',['interpolate',['linear'],['zoom'],4,11,7,14,10,17,13,19]],
- ] as const)list.push({id,type:'layout',name:'text-size',value:zoomScale(base,z=>profile.temperature*(z<5?.78:z<8?.88:1))});
+ const weatherNumberSize=['interpolate',['linear'],['zoom'],3,13,7,16,10,19,14,22];
+ for(const id of ['rbrwx-overlay-temperature-labels','rbrwx-current-observation-labels'])list.push({id,type:'layout',name:'text-size',value:zoomScale(weatherNumberSize,z=>profile.temperature*(z<5?.78:z<8?.88:1))});
+ // Numeric model/grid labels are marked by _analysis; leave other point labels
+ // (warnings, tropical tracks, lightning etc.) at their existing base size.
+ const scaled=zoomScale(weatherNumberSize,z=>profile.temperature*(z<5?.78:z<8?.88:1)) as unknown[];
+ const base=['interpolate',['linear'],['zoom'],3,13,7,16,10,19,14,23];
+ list.push({id:'rbrwx-synoptic-label',type:'layout',name:'text-size',value:scaled.map((v,i)=>i>=4&&i%2===0?['case',['boolean',['get','_analysis'],false],v,base[i]]:v)});
+
  return list;
 }
 export function applyMapPresentation(map:WeatherMap,profile:MapPresentation){

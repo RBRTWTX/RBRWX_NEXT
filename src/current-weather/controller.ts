@@ -295,7 +295,7 @@ export class CurrentWeatherController {
         id: observationLayerId, type: 'symbol', source: observationSourceId,
         layout: {
           'text-field': ['get', 'label'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 7, 14, 10, 17, 13, 19],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 13, 7, 16, 10, 19, 14, 22],
           'text-font': ['Noto Sans Bold'], 'text-anchor': 'center', 'text-allow-overlap': false, 'text-ignore-placement': false,
         },
         paint: { 'text-color': '#ffffff', 'text-halo-color': '#07111a', 'text-halo-width': 2.2, 'text-opacity': this.options.opacity },

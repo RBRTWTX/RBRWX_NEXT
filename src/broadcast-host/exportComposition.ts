@@ -12,7 +12,7 @@ import {captureMap,PROGRAM_FRAME,encodeOutputPng} from './OutputSettings';
 export interface ExportBox{x:number;y:number;w:number;h:number}
 export interface ExportLayer extends ExportBox{
  id:string;name:string;kind:'title'|'legend'|'text'|'bar'|'icon'|'image'|'markup'|'asset';font:number;color?:string;background?:string;
- text?:string;time?:string;subtitle?:string;appearance?:BarAppearance;legend?:LegendContent;legendAppearance?:LegendAppearance;src?:string;html?:string;
+ text?:string;time?:string;subtitle?:string;advanced?:ProgramTitleView['advanced'];keyLogoSrc?:string;appearance?:BarAppearance;legend?:LegendContent;legendAppearance?:LegendAppearance;src?:string;html?:string;
  autoLegend?:boolean;assetTemplate?:AssetTemplate;assetAlert?:EwxAlert;assetImage?:string;assetLayerImages?:Record<string,string>;
 }
 export interface CapturedExport {markup:string;layers:ExportLayer[];attribution:string;temperatureCredit:string;hasMap:boolean;mapDocument?:ExportMapDocument}
@@ -30,7 +30,7 @@ export function mapCrop(frame:{width:number;height:number},fit:'cover'|'contain'
 /** The live title and legend are one composition object, including its time and subtitle.
  * A weather key is only independent when the operator explicitly detaches or adds one. */
 export function titleLayers(view:ProgramTitleView):ExportLayer[]{
- return [clampExportBox({id:'program-title',name:'Program title & weather key',kind:'title',x:view.box.x,y:view.box.y,w:view.box.width,h:10,font:view.box.fontScale??1,text:view.title,time:view.time,subtitle:view.subtitle,appearance:view.appearance,legend:view.legend,legendAppearance:view.legendAppearance})];
+ return [clampExportBox({id:'program-title',name:'Program title & weather key',kind:'title',x:view.box.x,y:view.box.y,w:view.box.width,h:10,font:view.box.fontScale??1,text:view.title,time:view.time,subtitle:view.subtitle,appearance:view.appearance,legend:view.legend,legendAppearance:view.legendAppearance,advanced:view.advanced})];
 }
 export function layerBox(layer:ExportLayer,_layers:ExportLayer[],_frame:{width:number;height:number}):ExportBox{
  return clampExportBox(layer);

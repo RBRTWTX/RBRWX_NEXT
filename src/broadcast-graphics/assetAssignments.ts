@@ -4,12 +4,12 @@ export const ASSET_SCOPE='broadcast-assets';
 export const CONDITIONS=['Clear','Partly cloudy','Cloudy','Rain','Thunderstorms','Snow','Freezing rain / ice','Sleet / mix','Fog / haze','Wind','Other'] as const;
 export type WeatherCondition=typeof CONDITIONS[number];
 export type AssetBox={x:number;y:number;w:number;h:number};
-export const ASSET_BINDINGS=['manual','scene','valid','model','location','observed-temperature','observed-condition','alert-event','alert-area','alert-expires'] as const;
+export const ASSET_BINDINGS=['manual','scene','valid','model','location','observed-temperature','observed-condition','observed-humidity','observed-wind','observation-time','station','forecast-period','forecast-temperature','forecast-precip-chance','forecast-condition','forecast-wind','forecast-valid','alert-event','alert-area','alert-expires'] as const;
 export type AssetBinding=typeof ASSET_BINDINGS[number];
-export type AssetLayer={id:string;kind:'text'|'image';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding};
+export type AssetLayer={id:string;kind:'text'|'image'|'shape';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding;hidden?:boolean;opacity?:number;background?:string;font?:string;weight?:string;size?:number;align?:'left'|'center'|'right';prefix?:string;suffix?:string};
 export type AssetBindingValues=Partial<Record<AssetBinding,string>>;
 export function resolveAssetTemplate(template:AssetTemplate,values:AssetBindingValues):AssetTemplate{
- return {...template,layers:template.layers?.map(layer=>({...layer,text:layer.binding==='manual'?layer.text:values[layer.binding]??'—'}))};
+ return {...template,layers:template.layers?.map(layer=>({...layer,text:layer.binding==='manual'?layer.text:values[layer.binding]===undefined?'—':(layer.prefix??'')+values[layer.binding]+(layer.suffix??'')}))};
 }
 export type AssetTemplate={id:string;name:string;design:'image'|'lower-third'|'card'|'banner'|'composition';path:string;headline:string;body:string;color:string;background:string;box:AssetBox;trigger:'manual'|'scene'|'alert';scene:string;event:string;layers?:AssetLayer[]};
 export type AssetSettings={templates:AssetTemplate[];icons:Partial<Record<WeatherCondition,string>>};
@@ -37,4 +37,11 @@ export function activeAlertTemplate(templates:AssetTemplate[],items:EwxAlert[],s
  const severity:Record<string,number>={Extreme:4,Severe:3,Moderate:2,Minor:1};
  const candidates=items.filter(a=>a.expires>now&&a.sent<=now+60000).flatMap(alert=>templates.filter(t=>t.trigger==='alert'&&!!t.event.trim()&&t.event.trim().toLowerCase()===alert.event.toLowerCase()&&templateMatchesScene(t,scene)&&t.design!=='image'&&t.design!=='composition').map(template=>({alert,template})));
  return candidates.sort((a,b)=>(severity[b.alert.severity]??0)-(severity[a.alert.severity]??0)||b.alert.sent-a.alert.sent||a.template.id.localeCompare(b.template.id))[0]??null;
+}
+
+/** Use only the period covering now, from a fresh issuance. Do not invent
+ * daily maxima from a current period or borrow a previous location's forecast. */
+export function eligibleForecastPeriod<T extends {startTime:string;endTime:string}>(periods:readonly T[],issued:number|null|undefined,now:number):T|undefined{
+ if(!issued||!Number.isFinite(issued)||issued>now+300000||now-issued>86400000)return undefined;
+ return periods.find(p=>Date.parse(p.startTime)<=now&&Date.parse(p.endTime)>now);
 }

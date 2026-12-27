@@ -15,7 +15,7 @@
     "src/current-weather/EwxAlerts.tsx": "d1de1d9259f209887f0e90227b1f156b30371e8df420859f5379d1af282be10a",
     "src/current-weather/RadarScope1.pal": "c5584089eb0f62d2382e1ac8a58a0dabf43729b87fd3b178ed6037c776a1887b",
     "src/current-weather/TemperatureOverlay.tsx": "75844d0cb8c0a1340954cc27e27c5f03ea29511500dd4beaabb0581882387f39",
-    "src/current-weather/controller.ts": "077ade5139ff5f04e9f9fa47c344ee60d9382995e8258cfe3f4f894857372c74",
+    "src/current-weather/controller.ts": "3ac33df7807ce951af384464af99129b297b060578386e94dd3e0a137584bf50",
     "src/current-weather/ewx-alert-data.ts": "77d86725dd89fc1d15d521c0066dcddbd7d89137ddddd2f2b07638aa39a8fd4d",
     "src/current-weather/ewx-alerts.css": "d74ff894a1c261ce07de22c9fe509e40bc7cec65a53df85efc2167d77b187f0e",
     "src/current-weather/imagery-presentation.ts": "ad5ef81e7075a6ffcd7f5b18250c9e4ee32b5116f4e1d3e68a336dc8f648ca68",

@@ -20,7 +20,7 @@ try{
  }
  const open=async(name,label,callback)=>{await page.getByRole('button',{name,exact:true}).click();if(name==='EXPORT PNG')await page.locator('dialog[open]').getByRole('button',{name:'Output format'}).waitFor({timeout:60000});await inspect(label);if(callback)await callback(page.locator('dialog[open]').last());await page.keyboard.press('Escape');await page.locator('dialog[open]').waitFor({state:'hidden'});};
  const title=page.locator('.operator-canvas-stage .broadcast-title-name'),initial=await title.textContent();
- await open('TITLE KEY','Title key',async d=>{for(const name of ['Title library','Weather key library','Legend layout library']){await d.getByRole('button',{name,exact:true}).click();await inspect(name);}});
+ await open('TITLE KEY','Title key',async d=>{for(const name of ['Title library','Weather key library','Legend layout library','Advanced key editor']){await d.getByRole('button',{name,exact:true}).click();await inspect(name);}});
  await open('GRAPHIC PACKAGES','Graphic packages');await open('MAP STYLES','Map styles');
  await page.getByRole('button',{name:/^Assets/}).click();await inspect('Asset library');const assets=page.locator('dialog[open]').last();for(const n of ['Graphic maker','Weather icon assignments','Pressure symbols']){await assets.getByRole('button',{name:n,exact:true}).click();await inspect(n);}await page.keyboard.press('Escape');
  await open('ON-AIR TOOLS','On-air tools');
