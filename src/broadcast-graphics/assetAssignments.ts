@@ -6,7 +6,7 @@ export type WeatherCondition=typeof CONDITIONS[number];
 export type AssetBox={x:number;y:number;w:number;h:number};
 export const ASSET_BINDINGS=['manual','scene','valid','model','location','observed-temperature','observed-condition','observed-humidity','observed-wind','observation-time','station','forecast-period','forecast-temperature','forecast-precip-chance','forecast-condition','forecast-wind','forecast-valid','alert-event','alert-area','alert-expires'] as const;
 export type AssetBinding=typeof ASSET_BINDINGS[number];
-export type AssetLayer={id:string;kind:'text'|'image'|'shape';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding;hidden?:boolean;opacity?:number;background?:string;font?:string;weight?:string;size?:number;align?:'left'|'center'|'right';prefix?:string;suffix?:string};
+export type AssetLayer={id:string;kind:'text'|'image'|'shape';text:string;path:string;box:AssetBox;color:string;binding:AssetBinding;hidden?:boolean;locked?:boolean;opacity?:number;background?:string;font?:string;weight?:string;size?:number;align?:'left'|'center'|'right';prefix?:string;suffix?:string};
 export type AssetBindingValues=Partial<Record<AssetBinding,string>>;
 export function resolveAssetTemplate(template:AssetTemplate,values:AssetBindingValues):AssetTemplate{
  return {...template,layers:template.layers?.map(layer=>({...layer,text:layer.binding==='manual'?layer.text:values[layer.binding]===undefined?'—':(layer.prefix??'')+values[layer.binding]+(layer.suffix??'')}))};

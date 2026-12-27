@@ -24,6 +24,9 @@ export const SOCIAL_SIZES=[
  {name:'Wide social post',width:1200,height:675},
  {name:'Link graphic',width:1200,height:630},
  {name:'Large square',width:1440,height:1440},
+ {name:'Vertical feed 3:4',width:1080,height:1440},
+ {name:'Landscape 3:2',width:1500,height:1000},
+ {name:'Panoramic 2:1',width:1600,height:800},
 ] as const;
 export const FULL_FRAME:ExportBox={x:0,y:0,w:100,h:100};
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));

@@ -1,3 +1,5 @@
+import {recordOperatorIssue} from './operatorDiagnostics';
+import {OUTPUT_KEY} from './operatorSettings';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {Map as WeatherMap} from 'maplibre-gl';
@@ -11,12 +13,12 @@ export const OUTPUT_PRESETS=[
 ] as const;
 export const PROGRAM_FRAME={width:1920,height:1080} as const;
 export interface OutputSettings {width:number;height:number;preview:number;dock:number}
-const key='rbrwx.output-settings.v1';
+const key=OUTPUT_KEY;
 const defaultSettings:OutputSettings={width:1920,height:1080,preview:90,dock:34};
 const limit=(value:unknown,min:number,max:number,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?Math.round(Math.max(min,Math.min(max,value))):fallback;
 export function useOutputSettings(){
  const [settings,setSettings]=useState<OutputSettings>(()=>{try{const x=JSON.parse(localStorage.getItem(key)??'{}');return {width:limit(x.width,480,3840,1920),height:limit(x.height,480,3840,1080),preview:limit(x.preview,50,100,90),dock:limit(x.dock,23,48,34)};}catch{return defaultSettings;}});
- useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(settings));}catch{}},[settings]);
+ useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(settings));}catch(e){recordOperatorIssue('Output settings persistence',e);}},[settings]);
  return [settings,setSettings] as const;
 }
 export function OutputPreview({settings,children,menu}:{settings:OutputSettings;children:ReactNode;menu:ReactNode}){

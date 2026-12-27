@@ -1,3 +1,5 @@
+import {DockDivider,WorkspaceSettingsButton,useOperatorLayout} from './WorkspaceSettings';
+import {recordOperatorIssue} from './operatorDiagnostics';
 import {useScenePersistenceStatus,retryScenePersistence} from '../broadcast-graphics/sceneDocuments';
 import {AlertCalloutHost,LiveAlertCallout,AlertToolbar} from './AlertCallout';
 import {ActiveLayers,CameraViews} from './WorkstationViews';
@@ -399,12 +401,14 @@ function OperatorWorkspace({
   const dataStatus=forecast.active?(isManualGraphic?'Operator graphic · no automatic weather data':forecast.message):synoptic.active?synoptic.snapshot.status:qpf.active?qpf.snapshot.message:weather.product==='map'?healthMessage:weather.snapshot.message;
   const waiting=(!forecast.active||radar.enabled)&&!synoptic.map||forecast.active&&!isManualGraphic&&forecast.status==='loading'||synoptic.active&&((!synoptic.snapshot.payload&&!synoptic.snapshot.status.startsWith('UNAVAILABLE'))||/^(Loading|Discovering|Changing)/.test(synoptic.snapshot.status))||qpf.active&&/^Loading /.test(qpf.snapshot.message)||!forecast.active&&!qpf.active&&!synoptic.active&&weather.product!=='map'&&weather.snapshot.status==='loading';
   const [outputSettings,setOutputSettings]=useOutputSettings();
+  const operatorLayout=useOperatorLayout(), layout=operatorLayout.layout;
+  const [compactControls,setCompactControls]=useState(false);
   const mapStyles=useMapStyleLibrary(synoptic.map);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [rightTab, setRightTab] = useState<ContextTab>('properties');
   const [contentTab, setContentTab] = useState<ContentTab>('scenes');
   const [popoutMessage, setPopoutMessage] = useState('');
-  useEffect(()=>{let stopped=false;const check=async()=>{try{const open=await invoke<boolean>('canvas_window_open');if(!stopped&&typeof open==='boolean')setPopoutMessage(open?'CANVAS WINDOW OPEN':'');}catch{}};void check();const timer=setInterval(()=>void check(),2000);return()=>{stopped=true;clearInterval(timer);};},[]);
+  useEffect(()=>{let stopped=false,busy=false;const check=async()=>{if(stopped||busy)return;busy=true;try{const open=await invoke<boolean>('canvas_window_open');if(!stopped&&typeof open==='boolean')setPopoutMessage(open?'CANVAS WINDOW OPEN':'');}catch{}finally{busy=false;}};void check();const timer=setInterval(()=>void check(),2000);return()=>{stopped=true;clearInterval(timer);};},[]);
   useEffect(()=>{const key=(event:KeyboardEvent)=>{const target=event.target as HTMLElement|null;if(document.querySelector('dialog[open]')||target?.isContentEditable||target?.closest('input,textarea,select')||!(event.ctrlKey||event.metaKey))return;const k=event.key.toLowerCase();if(k==='z'||k==='y'){event.preventDefault();onAirCommand(k==='y'||event.shiftKey?'edit:redo':'edit:undo');}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onAirCommand]);
   const popoutOpen = popoutMessage === 'CANVAS WINDOW OPEN';
   const zoomLabel = useMemo(() => camera.zoom.toFixed(1), [camera.zoom]);
@@ -415,7 +419,7 @@ function OperatorWorkspace({
 
   const openPopout = useCallback(() => {
     setPopoutMessage('OPENING…');
-    void invoke('open_canvas_window').then(() => setPopoutMessage('CANVAS WINDOW OPEN')).catch(error => setPopoutMessage(`POP OUT FAILED: ${String(error)}`));
+    void invoke('open_canvas_window').then(() => setPopoutMessage('CANVAS WINDOW OPEN')).catch(error => {setPopoutMessage(`POP OUT FAILED: ${String(error)}`);recordOperatorIssue('Program pop-out',error);});
   }, []);
 
   useProgramMirror(synoptic.map, popoutMessage==='CANVAS WINDOW OPEN', async mirror=>{
@@ -447,7 +451,7 @@ function OperatorWorkspace({
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [setHiddenMenuAvailable, popoutOpen]);
 
-  return <main className="app-shell rbrwx-broadcast-workspace" style={{'--dock-height':outputSettings.dock+'%'} as CSSProperties}>
+  return <main className="app-shell rbrwx-broadcast-workspace operator-layout" data-layout-left={layout.leftVisible} data-layout-right={layout.rightVisible} data-density={layout.density} data-compact-controls={compactControls} style={{'--dock-height':outputSettings.dock+'%','--left-width':layout.left+'px','--right-width':layout.right+'px'} as CSSProperties}>
     <header className="topbar operator-topbar">
       <div className="brand-block">
         <div className="brand-mark">RBRWX</div>
@@ -459,6 +463,8 @@ function OperatorWorkspace({
       </div>
       <div className="topbar-status">
         {forecast.active?<ForecastStudioButton frame={PROGRAM_FRAME}/>:<ProgramTitleButton/>}<SurfaceOverlayButton/><OperatorToolsPopup onPopout={openPopout}/>
+        <WorkspaceSettingsButton layout={layout} update={operatorLayout.update} status={operatorLayout.status} health={healthLabel[health]} healthMessage={healthMessage} dataStatus={dataStatus} scene={broadcast.programScene?.title??'—'}/>
+        <button className="program-title-launch compact-controls-button" aria-expanded={compactControls} onClick={()=>setCompactControls(v=>!v)}>CONTROLS</button>
         <span className={`health health--${health}`}>{healthLabel[health]}</span>
         <span>ZOOM {zoomLabel}</span>
         {popoutMessage && <span>{popoutMessage}</span>}
@@ -466,6 +472,9 @@ function OperatorWorkspace({
     </header>
 
     <RundownDock />
+    {layout.leftVisible&&<DockDivider side="left" value={layout.left} change={left=>operatorLayout.update({left})}/>}
+    {layout.rightVisible&&<DockDivider side="right" value={layout.right} change={right=>operatorLayout.update({right})}/>}
+    <DockDivider side="bottom" value={outputSettings.dock} change={dock=>setOutputSettings(old=>({...old,dock}))}/>
 
     <CanvasTimeline />
 
@@ -478,6 +487,7 @@ function OperatorWorkspace({
           onHealthChange={(nextHealth, message) => {
             setHealth(nextHealth);
             setHealthMessage(message);
+            if(nextHealth==='failed'||nextHealth==='degraded')recordOperatorIssue('Map '+nextHealth,message);
             void invoke('report_map_health', { health: nextHealth, message }).catch(() => undefined);
           }}
           onCameraChange={setCamera}

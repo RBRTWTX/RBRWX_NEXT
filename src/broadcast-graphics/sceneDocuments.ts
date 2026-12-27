@@ -9,6 +9,7 @@ let documents:Documents|undefined;
 const listeners = new Set<()=>void>();
 let writeTimer:ReturnType<typeof setTimeout>|undefined;
 let dirty=false;
+let persistenceSuspended=false;
 let dragging=false;
 export type ScenePersistenceStatus='saved'|'limited'|'unavailable';
 let persistence:ScenePersistenceStatus='saved';
@@ -30,8 +31,12 @@ export function persistSceneDocuments(source:Documents,write:(key:string,value:s
  }
  return 'unavailable';
 }
-function scheduleFlush(){dirty=true;if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(flush,250);}
+function scheduleFlush(){if(persistenceSuspended)return;dirty=true;if(writeTimer)clearTimeout(writeTimer);writeTimer=setTimeout(flush,250);}
 export function retryScenePersistence(){dirty=true;flush();}
+/** Flush pending edits before a settings snapshot; false means persisted data is older than the active editor. */
+export function flushScenePersistence(){flush();return persistence!=='unavailable';}
+/** Called only after a successful storage replacement, immediately before reload. */
+export function suspendScenePersistenceForReload(){persistenceSuspended=true;dirty=false;if(writeTimer)clearTimeout(writeTimer);writeTimer=undefined;}
 if(typeof window!=='undefined'){
  window.addEventListener('pointerdown',()=>{dragging=true;},true);
  window.addEventListener('pointerup',()=>{dragging=false;},true);
@@ -41,7 +46,7 @@ if(typeof window!=='undefined'){
 }
 function flush(){
  if(writeTimer)clearTimeout(writeTimer);writeTimer=undefined;
- if(!dirty)return;
+ if(!dirty||persistenceSuspended)return;
  const result=persistSceneDocuments(read(),(key,value)=>localStorage.setItem(key,value));
  dirty=result==='unavailable';reportPersistence(result);
 }

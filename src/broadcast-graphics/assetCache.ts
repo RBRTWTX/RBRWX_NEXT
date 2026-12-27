@@ -25,3 +25,5 @@ export function loadAsset(path:string){
 
 export const cachedAsset=(path:string)=>assetCache.get(path);
 export const useAssetGeneration=()=>useSyncExternalStore(subscribeAssetGeneration,readAssetGeneration,readAssetGeneration);
+
+export const assetCacheMetrics=()=>({entries:assetCache.size,inFlight:assetInFlight.size,estimatedStringBytes:cacheBytes*2});
