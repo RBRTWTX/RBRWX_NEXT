@@ -1,0 +1,22 @@
+.rbrwx-broadcast-workspace .placefile-dialog{width:min(1120px,94vw);max-height:92vh}
+.rbrwx-broadcast-workspace .placefile-dialog .program-title-dialog-inner{display:flex;flex-direction:column;max-height:90vh}
+.rbrwx-broadcast-workspace .placefile-toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid #414a53}
+.rbrwx-broadcast-workspace .placefile-import{display:inline-flex;align-items:center;background:#30373f;padding:7px;border:1px solid #515b66;border-radius:3px;cursor:pointer}
+.rbrwx-broadcast-workspace .placefile-import input{width:1px;height:1px;opacity:0}
+.rbrwx-broadcast-workspace .placefile-body{display:grid;grid-template-columns:minmax(230px,32%) minmax(0,1fr);min-height:0;flex:1;overflow:hidden}
+.rbrwx-broadcast-workspace .placefile-list,.rbrwx-broadcast-workspace .placefile-editor{display:flex;flex-direction:column;gap:8px;padding:14px;overflow:auto;min-height:0}
+.rbrwx-broadcast-workspace .placefile-list{border-right:1px solid #414a53}
+.rbrwx-broadcast-workspace .placefile-row{display:flex;gap:4px;align-items:center;border:1px solid #49535d;padding:4px;border-radius:4px}
+.rbrwx-broadcast-workspace .placefile-row.chosen{border-color:#519bd9;background:#233a53}
+.rbrwx-broadcast-workspace .placefile-row button:nth-child(2){flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.rbrwx-broadcast-workspace .placefile-editor label{display:flex;flex-direction:column;gap:4px}
+.rbrwx-broadcast-workspace .placefile-editor label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.rbrwx-broadcast-workspace .placefile-editor textarea{font:12px monospace;resize:vertical;min-height:100px}
+.rbrwx-broadcast-workspace .placefile-editor h3{font-size:14px;margin:8px 0 0}
+.rbrwx-broadcast-workspace .placefile-assignment,.rbrwx-broadcast-workspace .placefile-sheet{display:flex;gap:5px;align-items:center}
+.rbrwx-broadcast-workspace .placefile-assignment select,.rbrwx-broadcast-workspace .placefile-sheet span{flex:1;min-width:0;overflow-wrap:anywhere}
+.rbrwx-broadcast-workspace .placefile-note{padding:8px 14px;margin:0;color:#ffd092}
+.rbrwx-broadcast-workspace .placefile-health{padding:9px;border:1px solid #49535d;overflow-wrap:anywhere}
+.rbrwx-broadcast-workspace .placefile-health ul{padding-left:20px;margin:6px 0}
+.rbrwx-broadcast-workspace .placefile-inspection{padding:8px;overflow-wrap:anywhere}
+.placefile-credit{position:absolute;left:1.8%;bottom:5.5%;z-index:8;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 7px;background:#102332e6;color:#fff;font:600 17px Arial,sans-serif;pointer-events:none}

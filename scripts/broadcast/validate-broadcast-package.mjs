@@ -136,11 +136,22 @@ for (const relative of hostFiles) {
     }
     const resolved = normalizeResolvedImport(relative, spec);
     if (!resolved) continue;
-    const allowed = isWithin(resolved, 'src/broadcast') || isWithin(resolved, 'src/broadcast-host') || isWithin(resolved, 'src/map') || isWithin(resolved, 'src/broadcast-graphics') || isWithin(resolved, 'src/current-weather') || isWithin(resolved, 'src/forecast-graphics') || isWithin(resolved, 'src/qpf') || isWithin(resolved, 'src/synoptic');
+    const allowed = isWithin(resolved, 'src/broadcast') || isWithin(resolved, 'src/broadcast-host') || isWithin(resolved, 'src/map') || isWithin(resolved, 'src/broadcast-graphics') || isWithin(resolved, 'src/current-weather') || isWithin(resolved, 'src/forecast-graphics') || isWithin(resolved, 'src/qpf') || isWithin(resolved, 'src/synoptic') || isWithin(resolved, 'src/modules');
     if (!allowed) fail(`${relative} imports outside the allowed host boundary via ${spec}.`);
   }
 }
 
+// Shared providers may not import any application or weather engine. The
+// external overlay module depends only on itself and the shared provider API.
+for (const relative of await listFiles('src/modules', ['.ts', '.tsx'])) {
+  const {specs,hasDynamicNonliteral}=importSpecifiers(await read(relative),relative);
+  if(hasDynamicNonliteral)fail(relative+' has a non-literal import.');
+  for(const spec of specs){
+    const resolved=normalizeResolvedImport(relative,spec);
+    if(resolved&&!isWithin(resolved,'src/modules'))fail(relative+' imports outside shared modules via '+spec);
+    if(!resolved&&!['geojson','maplibre-gl','@tauri-apps/api/core'].includes(spec))fail(relative+' imports an undeclared dependency '+spec);
+  }
+}
 const mainSource = await read('src/main.tsx');
 const mainImports = importSpecifiers(mainSource, 'src/main.tsx').specs;
 if (!mainImports.includes('./broadcast-host/RbrwxBroadcastWorkspace')) fail('src/main.tsx does not mount the standalone Broadcast workspace.');

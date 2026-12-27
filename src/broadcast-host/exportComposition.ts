@@ -94,7 +94,7 @@ export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,
  const attribution=stage.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim()??'';
  const temperatureCredit=stage.querySelector('.observed-temp-credit')?.textContent?.trim()??'';
  clone.querySelectorAll('.program-title-layer,.forecast-graphic-stage,.maplibregl-control-container,.map-title-card,.observed-temp-credit').forEach(e=>e.remove());
- if(mapDocument)clone.querySelectorAll('.operator-map-layer,.synoptic-objects,.surface-overlay-layer,.onair-drawing,.onair-timings,.onair-tool-hint,.alert-callout-layer').forEach(e=>e.remove());
+ if(mapDocument)clone.querySelectorAll('.operator-map-layer,.synoptic-objects,.surface-overlay-layer,.onair-drawing,.onair-timings,.onair-tool-hint,.alert-callout-layer,.placefile-credit').forEach(e=>e.remove());
  const mapImage=hasMap&&map&&!mapDocument?await captureMap(map):null;
  if(hasMap&&!mapImage&&!mapDocument)throw Error('Program map is not ready.');
  clone.querySelectorAll('canvas').forEach(canvas=>{if(!mapImage){canvas.remove();return;}const i=document.createElement('img');i.src=mapImage;i.className=canvas.className;i.alt='';i.style.cssText=canvas.style.cssText;i.style.width='100%';i.style.height='100%';canvas.replaceWith(i);});

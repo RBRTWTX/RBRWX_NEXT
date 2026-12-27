@@ -1,3 +1,4 @@
+import {PlacefileHost,PlacefileManagerButton,PlacefileCredit} from './PlacefileHost';
 import {DockDivider,WorkspaceSettingsButton,useOperatorLayout} from './WorkspaceSettings';
 import {recordOperatorIssue} from './operatorDiagnostics';
 import {useScenePersistenceStatus,retryScenePersistence} from '../broadcast-graphics/sceneDocuments';
@@ -269,6 +270,7 @@ function ContextDock({
       {forecast.active&&<button onClick={()=>forecast.openEditor('objects')}>Graphic studio <span>›</span></button>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('add')}>Add elements <span>›</span></button>}
       <AssetStudioButton/>
+      <PlacefileManagerButton/>
       {!forecast.active&&<div className="workstation-quick-panel"><PresentationSwitcher/><AlertToolbar/></div>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('data')}>Location & data <span>›</span></button>}
       {tabs.map(([id,label])=><button key={id} onClick={()=>{setTab(id);setOpened(true);}}>{label}<span>›</span></button>)}
@@ -495,7 +497,7 @@ function OperatorWorkspace({
       </div>
       {forecast.active && <ForecastGraphicEditorStage frame={PROGRAM_FRAME} />}
       {!forecast.active&&synoptic.active ? <SynopticOverlay suppressTitle /> : <GraphicsOverlay suppressTitle />}
-      <SurfaceOverlayLayer/><AssetBroadcastLayer/><ProgramTitleOverlay />
+      <SurfaceOverlayLayer/><AssetBroadcastLayer/><ProgramTitleOverlay /><PlacefileCredit/>
       {!forecast.active&&temperatureEnabled&&temperatureStatus.includes("observed temperatures")&&<div className="observed-temp-credit">NWS OBSERVED · °F</div>}
       <LiveEwxScroll /><LiveOnAirDrawing /><LiveAlertCallout/>
     </OutputPreview>
@@ -542,7 +544,7 @@ function RbrwxOperatorWorkspaceRoot() {
     <RadarOverlayProvider><CurrentWeatherHost>
       <QpfHost><GraphicsHost>
         <ForecastGraphicsHost>
-          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost><AssetStudioHost><AlertCalloutHost>
+          <SynopticHost><ProgramTitleHost><OnAirProvider><SurfaceOverlayHost><AssetStudioHost><AlertCalloutHost><PlacefileHost>
           <OperatorWorkspace
           basemapMode={basemapMode}
           setBasemapMode={setBasemapMode}
@@ -557,7 +559,7 @@ function RbrwxOperatorWorkspaceRoot() {
           hiddenMenuAvailable={hiddenMenuAvailable}
           setHiddenMenuAvailable={setHiddenMenuAvailable}
           />
-          </AlertCalloutHost></AssetStudioHost></SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
+          </PlacefileHost></AlertCalloutHost></AssetStudioHost></SurfaceOverlayHost></OnAirProvider></ProgramTitleHost></SynopticHost>
         </ForecastGraphicsHost>
       </GraphicsHost></QpfHost>
     </CurrentWeatherHost></RadarOverlayProvider>

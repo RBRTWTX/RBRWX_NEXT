@@ -1,3 +1,5 @@
+import {frozenPlacefiles,stripPlacefileStyle,PlacefileMapLayers} from '../modules/placefiles/mapLayers';
+import type {LayerSnapshot} from '../modules/placefiles/model';
 import {freezeRasters,ExportRasterSession,type FrozenRaster} from './exportRaster';
 import {covers,geographicBounds} from '../current-weather/public-imagery-raster';
 import {AlertCalloutDisplay} from './AlertCallout';
@@ -24,11 +26,11 @@ const ensureWeather=new WeakMap<WeatherMap,()=>Promise<void>>();
 
 export interface ExportMapDocument{
  style:StyleSpecification;center:[number,number];zoom:number;bearing:number;pitch:number;bounds:[[number,number],[number,number]];profile:MapPresentation;
- rasters?:FrozenRaster[];geographic:PackSnapshot[];drawing?:ToolsSnapshot;surfaceCaption?:string;pressureStyle?:PressureStyle;alertCallout?:AlertCard;
+ placefiles?:LayerSnapshot[];rasters?:FrozenRaster[];geographic:PackSnapshot[];drawing?:ToolsSnapshot;surfaceCaption?:string;pressureStyle?:PressureStyle;alertCallout?:AlertCard;
 }
 export function freezeMapDocument(map:WeatherMap,profile:MapPresentation,geographic:PackSnapshot[],drawing?:ToolsSnapshot,surfaceCaption?:string,pressureStyle?:PressureStyle,alertCallout?:AlertCard):ExportMapDocument{
- const style=structuredClone(map.getStyle());const c=map.getCenter(),b=map.getBounds();
- return {style,rasters:freezeRasters(map,style),center:[c.lng,c.lat],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),bounds:[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],profile:structuredClone(profile),geographic:structuredClone(geographic),drawing:structuredClone(drawing),surfaceCaption,pressureStyle:structuredClone(pressureStyle),alertCallout:structuredClone(alertCallout)};
+ const style=stripPlacefileStyle(structuredClone(map.getStyle()));const c=map.getCenter(),b=map.getBounds();
+ return {style,placefiles:frozenPlacefiles(map),rasters:freezeRasters(map,style),center:[c.lng,c.lat],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),bounds:[[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],profile:structuredClone(profile),geographic:structuredClone(geographic),drawing:structuredClone(drawing),surfaceCaption,pressureStyle:structuredClone(pressureStyle),alertCallout:structuredClone(alertCallout)};
 }
 export function fitExportMap(map:WeatherMap,document:ExportMapDocument){
  map.fitBounds(document.bounds,{padding:0,duration:0,maxZoom:18});
@@ -56,12 +58,14 @@ export function ExportMap({document,frame,profile,groups,showSurface,pressureSty
   if(!container.current)return;
   const m=new MapLibreMap({container:container.current,style:structuredClone(document.style),center:document.center,zoom:document.zoom,bearing:document.bearing,pitch:document.pitch,minZoom:2.5,maxZoom:18,attributionControl:false,renderWorldCopies:false,fadeDuration:0,pixelRatio:1,canvasContextAttributes:{antialias:true,preserveDrawingBuffer:true}});
   instance.current=m;installBroadcastRouteImageResolver(m);
+  let placefileError='';const placefiles=document.placefiles?.length?new PlacefileMapLayers(m,()=>{},message=>{placefileError=message;callbacks.current.onStatus(message);}):undefined;
   let countyAbort:AbortController|undefined,lastCountyKey='',countyWarning='';
   const weather=new ExportRasterSession(document.rasters??[]);
   let weatherTimer:ReturnType<typeof setTimeout>|undefined,weatherPending:Promise<void>|undefined,weatherKey='',weatherError='',weatherLoading=false,disposed=false,readyForWeather=false,weatherSerial=0;
-  const status=()=>callbacks.current.onStatus(weatherLoading?'Preparing captured weather for this framing…':weatherError||countyWarning||'Export geography ready');
+  const status=()=>callbacks.current.onStatus(weatherLoading?'Preparing captured weather for this framing…':weatherError||placefileError||countyWarning||'Export geography ready');
   const ensure=async()=>{
    if(disposed)throw Error('Export closed');
+   if(placefileError)throw Error(placefileError);
    if(weatherTimer){clearTimeout(weatherTimer);weatherTimer=undefined;}
    if(m.isMoving())m.stop();
    const key=geographicBounds(m).join(':');
@@ -90,11 +94,11 @@ export function ExportMap({document,frame,profile,groups,showSurface,pressureSty
    }catch(e){if(!controller.signal.aborted){countyWarning='Detailed counties unavailable · using captured/overview boundaries';callbacks.current.onStatus(countyWarning);lastCountyKey='';}}};
    pendingCounty.set(m,load());
   };
-  const ready=()=>{readyForWeather=true;setLoaded(true);setMap(m);callbacks.current.onMap(m);fitExportMap(m,document);if(document.rasters?.some(r=>!r.recipe))fitCapturedWeather(m,document);refreshCounties();scheduleWeather();};
+  const ready=()=>{placefiles?.set(document.placefiles??[]);readyForWeather=true;setLoaded(true);setMap(m);callbacks.current.onMap(m);fitExportMap(m,document);if(document.rasters?.some(r=>!r.recipe))fitCapturedWeather(m,document);refreshCounties();scheduleWeather();};
   const loading=()=>callbacks.current.onStatus('Loading export geography…');
   const idle=()=>status();
   m.on('load',ready);m.on('movestart',loading);m.on('moveend',refreshCounties);m.on('moveend',scheduleWeather);m.on('resize',scheduleWeather);m.on('idle',idle);m.on('error',e=>callbacks.current.onStatus('Export map source: '+String(e.error?.message??e.error)));
-  return()=>{disposed=true;countyAbort?.abort();if(weatherTimer)clearTimeout(weatherTimer);weather.dispose();ensureWeather.delete(m);callbacks.current.onMap(null);instance.current=null;m.remove();};
+  return()=>{disposed=true;countyAbort?.abort();if(weatherTimer)clearTimeout(weatherTimer);weather.dispose();placefiles?.dispose();ensureWeather.delete(m);callbacks.current.onMap(null);instance.current=null;m.remove();};
  },[document]);
  useLayoutEffect(()=>{const m=instance.current;if(!m)return;m.resize();if(loaded&&document.rasters?.some(r=>!r.recipe&&!covers(r.bounds,geographicBounds(m))))fitCapturedWeather(m,document);},[frame.width,frame.height]);
  useEffect(()=>{if(loaded&&map){fitExportMap(map,document);if(document.rasters?.some(r=>!r.recipe))fitCapturedWeather(map,document);}},[resetKey,loaded,map,document]);
@@ -107,6 +111,7 @@ export function ExportMap({document,frame,profile,groups,showSurface,pressureSty
   {map&&loaded&&document.geographic.map((snapshot,i)=>(i===0||showSurface)&&<Objects key={i} snapshot={snapshot} map={map} pressureStyle={pressureStyle??document.pressureStyle}/>)}
   {map&&loaded&&document.drawing&&<OnAirDrawing map={map} snapshot={document.drawing}/>}
   {map&&loaded&&(alertCallout===undefined?document.alertCallout:alertCallout)&&<AlertCalloutDisplay map={map} card={(alertCallout===undefined?document.alertCallout:alertCallout)??null} onMove={onAlertMove}/>}
+  {!!document.placefiles?.length&&<div className="placefile-credit">EXTERNAL OVERLAYS · {document.placefiles.map(s=>s.name).join(' · ').slice(0,180)}</div>}
   {showSurface&&document.surfaceCaption&&<div className="export-surface-caption">{document.surfaceCaption}</div>}
  </div>;
 }

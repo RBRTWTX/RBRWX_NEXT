@@ -1,4 +1,5 @@
 mod diagnostics;
+mod placefiles;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{path::{Component, Path, PathBuf}, sync::Mutex};
@@ -405,6 +406,7 @@ pub fn run() {
             diagnostics::native_diagnostics,
             save_program_png,
             fetch_noaa_hazard,
+            placefiles::fetch_placefile,
             report_map_health,
             list_graphic_assets,
             read_graphic_asset,
