@@ -109,7 +109,14 @@ for (const relative of synopticFiles) {
       continue;
     }
     const resolved = normalizeResolvedImport(relative, spec);
-    if (resolved && !isWithin(resolved,'src/synoptic') && resolved !== 'src/broadcast/index.ts' && !isWithin(resolved,'src/broadcast') && !resolved.startsWith('src/current-weather/public-imagery') && !['src/broadcast-graphics/BarLibrary','src/broadcast-graphics/barStyles','src/broadcast-graphics/ResizeBox','src/broadcast-graphics/EditableText','src/broadcast-graphics/sceneDocuments','src/broadcast-graphics/assetCache','src/broadcast-graphics/BroadcastTitle','src/broadcast-graphics/keys/Keys','src/broadcast-graphics/keys/model'].includes(resolved)) fail(`${relative} imports outside its module boundary via ${spec}.`);
+    // Only these weather adapters consume the independent shared provider contracts.
+    const sharedAdapterImports={
+      'src/synoptic/radar-query.ts':['src/modules/core/providers','src/modules/radar/analysis'],
+      'src/synoptic/radar-query.worker.ts':['src/modules/radar/analysis'],
+      'src/synoptic/model-manager.ts':['src/modules/core/providers','src/modules/models/catalog'],
+    };
+    const sharedAdapter=sharedAdapterImports[relative]?.includes(resolved);
+    if (resolved && !sharedAdapter && !isWithin(resolved,'src/synoptic') && resolved !== 'src/broadcast/index.ts' && !isWithin(resolved,'src/broadcast') && !resolved.startsWith('src/current-weather/public-imagery') && !['src/broadcast-graphics/BarLibrary','src/broadcast-graphics/barStyles','src/broadcast-graphics/ResizeBox','src/broadcast-graphics/EditableText','src/broadcast-graphics/sceneDocuments','src/broadcast-graphics/assetCache','src/broadcast-graphics/BroadcastTitle','src/broadcast-graphics/keys/Keys','src/broadcast-graphics/keys/model'].includes(resolved)) fail(`${relative} imports outside its module boundary via ${spec}.`);
   }
 }
 

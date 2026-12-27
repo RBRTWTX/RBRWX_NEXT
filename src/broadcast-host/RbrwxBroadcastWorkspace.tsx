@@ -1,3 +1,5 @@
+import {ModelManagerButton} from './ModelManager';
+import {RadarWorkbenchButton} from './RadarWorkbench';
 import {PlacefileHost,PlacefileManagerButton,PlacefileCredit} from './PlacefileHost';
 import {DockDivider,WorkspaceSettingsButton,useOperatorLayout} from './WorkspaceSettings';
 import {recordOperatorIssue} from './operatorDiagnostics';
@@ -271,6 +273,8 @@ function ContextDock({
       {forecast.active&&<button onClick={()=>forecast.openEditor('add')}>Add elements <span>›</span></button>}
       <AssetStudioButton/>
       <PlacefileManagerButton/>
+      <RadarWorkbenchButton/>
+      <ModelManagerButton/>
       {!forecast.active&&<div className="workstation-quick-panel"><PresentationSwitcher/><AlertToolbar/></div>}
       {forecast.active&&<button onClick={()=>forecast.openEditor('data')}>Location & data <span>›</span></button>}
       {tabs.map(([id,label])=><button key={id} onClick={()=>{setTab(id);setOpened(true);}}>{label}<span>›</span></button>)}

@@ -70,11 +70,14 @@ export async function gridFrames(p:Product,signal:AbortSignal,forecastModel:'hrr
  }
  return selected.slice(-12);
 }
-export async function gridBytes(p:Product,frame:Frame,signal:AbortSignal):Promise<ArrayBuffer>{
- if(p.family==='mrms')return(await response(frame.key,signal)).arrayBuffer();
+export function gridRequiredFields(p:Product):readonly (readonly [string,string])[]{
  const wanted=p.field==='PTYPE'?precipitationFields:p.field==='COMPOSITE'?[...precipitationFields,['TCDC','entire atmosphere'],['TMP','2 m above ground']]:p.field==='BOUNDARIES'?[['TMP','2 m above ground'],['UGRD','10 m above ground'],['VGRD','10 m above ground']]:p.field==='FEELS'?[['TMP','2 m above ground'],['RH','2 m above ground'],['UGRD','10 m above ground'],['VGRD','10 m above ground']]:[[p.field==='TMP24'?'TMP':p.field,p.field==='REFC'||p.field==='TCDC'?'entire atmosphere':p.field==='PRES'?'surface':p.field==='WIND'?'10 m above ground':'2 m above ground']];
  const extra=p.includeBoundaries&&(p.field==='PTYPE'||p.field==='COMPOSITE')?[...(p.field==='PTYPE'?[ ['TMP','2 m above ground'] ]:[]),['UGRD','10 m above ground'],['VGRD','10 m above ground']]:[];
- return gridRanges(frame.key,[...wanted,...extra] as readonly (readonly [string,string])[],signal);
+ return [...wanted,...extra] as readonly (readonly [string,string])[];
+}
+export async function gridBytes(p:Product,frame:Frame,signal:AbortSignal):Promise<ArrayBuffer>{
+ if(p.family==='mrms')return(await response(frame.key,signal)).arrayBuffer();
+ return gridRanges(frame.key,gridRequiredFields(p),signal);
 }
 export async function gridRanges(key:string,wanted:readonly (readonly [string,string])[],signal:AbortSignal):Promise<ArrayBuffer>{
  const idx=await(await response(key+'.idx',signal)).text();const lines=idx.trim().split('\n').map(l=>l.split(':'));

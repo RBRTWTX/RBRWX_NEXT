@@ -1,0 +1,39 @@
+import {useEffect,useRef,useState} from 'react';
+import {useBroadcast} from '../broadcast';
+import {useSynoptic} from '../synoptic/Scene';
+import {PRODUCTS} from '../synoptic/model';
+import {MODELS,modelDescriptor,supportsProduct,type ModelId} from '../modules/models/catalog';
+import {modelProviderRegistry,inspectPublishedFrame} from '../synoptic/model-manager';
+import './weatherWorkbench.css';
+type Inventory=Awaited<ReturnType<ReturnType<typeof modelProviderRegistry.get>['load']>>;
+const time=(n:number|null|undefined)=>n?new Date(n).toLocaleString():'—';
+const utc=(n:number|undefined)=>n?new Date(n).toISOString().slice(0,16).replace('T',' ')+'Z':'—';
+export function ModelManagerButton(){
+ const b=useBroadcast(),syn=useSynoptic(),[open,setOpen]=useState(false),[model,setModel]=useState<ModelId>('hrrr'),[product,setProduct]=useState('hrrr-temperature'),[filter,setFilter]=useState(''),[inventory,setInventory]=useState<Inventory|null>(null),[selected,setSelected]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[check,setCheck]=useState<Awaited<ReturnType<typeof inspectPublishedFrame>>|null>(null);
+ const dialog=useRef<HTMLDialogElement>(null),request=useRef<AbortController|null>(null);
+ const descriptor=modelDescriptor(model),choices=PRODUCTS.filter(p=>supportsProduct(model,p)),activeProduct=PRODUCTS.find(p=>p.id===syn.productId),payload=syn.snapshot.payload,recipe=payload?.rasterRecipe,isForecast=activeProduct?.family==='futurecast',activeGrid=activeProduct&&recipe?.kind==='grid'&&recipe.product.id===activeProduct.id&&payload?.time!=null&&payload.expires&&payload.expires>Date.now()&&!/^(Loading|Discovering|Changing)/.test(syn.snapshot.status);
+ const cancel=()=>{request.current?.abort();request.current=null;setBusy(false);};
+ const reset=()=>{cancel();setInventory(null);setSelected(0);setCheck(null);setMessage('');};
+ const close=()=>{reset();setOpen(false);};
+ useEffect(()=>{if(open&&dialog.current&&!dialog.current.open)dialog.current.showModal();return()=>request.current?.abort();},[open]);
+ const changeModel=(id:ModelId)=>{reset();setModel(id);if(!PRODUCTS.some(p=>p.id===product&&supportsProduct(id,p)))setProduct(PRODUCTS.find(p=>supportsProduct(id,p))!.id);};
+ const run=async(mode:'discover'|'inspect')=>{
+  cancel();setMessage('');setCheck(null);if(mode==='discover')setInventory(null);
+  const controller=new AbortController();request.current=controller;setBusy(true);
+  try{if(mode==='discover'){const v=await modelProviderRegistry.get(model).load({query:{productId:product,includeBoundaries:activeProduct?.id===product&&syn.snapshot.settings.modelBoundaries},signal:controller.signal});if(request.current===controller&&!controller.signal.aborted){setInventory(v);setSelected(v.data.frames.length-1);setMessage(v.warnings.join(' '));}}
+   else if(inventory){const value=await inspectPublishedFrame(inventory.data,inventory.data.frames[selected],controller.signal);if(request.current===controller&&!controller.signal.aborted)setCheck(value);}
+  }catch(e){if(request.current===controller&&!controller.signal.aborted)setMessage(e instanceof Error?e.message:String(e));}
+  finally{if(request.current===controller){request.current=null;setBusy(false);}}
+ };
+ const openManager=()=>{reset();if(activeProduct?.family==='futurecast'){setModel(syn.snapshot.settings.forecastModel??'hrrr');setProduct(activeProduct.id);}else if(activeProduct?.family==='analysis'){setModel(activeProduct.id.startsWith('urma')?'urma':'rtma');setProduct(activeProduct.id);}setOpen(true);};
+ const currentModel=activeGrid?(isForecast&&recipe?.kind==='grid'?recipe.model.toUpperCase():activeProduct!.id.startsWith('urma')?'URMA':activeProduct!.id.startsWith('rtma')?'RTMA':'Other grid provider'):'—';
+ return <><button onClick={openManager}>Weather model manager <span>›</span></button>{open&&<dialog ref={dialog} className="program-title-dialog weather-workbench" aria-label="Weather model manager" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}><div className="program-title-dialog-inner"><header><div><h2>Weather model manager</h2><small>Provider catalog, published cycles and product availability</small></div><button onClick={close} aria-label="Close weather model manager">×</button></header>
+ <nav>{MODELS.map(m=><button key={m.id} aria-pressed={m.id===model} onClick={()=>changeModel(m.id)}>{m.name} · {m.kind}</button>)}</nav>
+ <div className="operator-context-body weather-workbench-body"><section><h3>{descriptor.name} {descriptor.kind==='forecast'?'forecast':'analysis'}</h3><dl className="workbench-facts"><dt>Coverage</dt><dd>{descriptor.coverage}</dd><dt>Resolution</dt><dd>{descriptor.resolution}</dd><dt>Cadence</dt><dd>{descriptor.cadence}</dd><dt>Source</dt><dd>NOAA public data</dd></dl><label>Find product<input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Temperature, cloud, wind…"/></label><label>Product<select value={product} onChange={e=>{reset();setProduct(e.target.value);}}>{choices.filter(p=>p.id===product||p.title.toLowerCase().includes(filter.toLowerCase())).map(p=><option key={p.id} value={p.id}>{p.title.replace(/^HRRR/,descriptor.name)}</option>)}</select></label>
+ <div className="workbench-actions"><button disabled={busy} onClick={()=>void run('discover')}>{busy?'Checking…':'Check published frames'}</button>{busy&&<button onClick={cancel}>Cancel</button>}<button disabled={busy} onClick={()=>{close();b.takeScene('synoptic-'+product);}}>Take selected scene</button></div>
+ {descriptor.kind==='forecast'&&<button disabled={!isForecast||activeProduct?.id!==product||busy} onClick={()=>{syn.edit({forecastModel:model==='gfs'?'gfs':'hrrr'});setMessage('Model selection applied to current Futurecast scene. Wait for its verified data.');}}>{'Use '+descriptor.name+' for current Futurecast scene'}</button>}
+ <h3>On-air data (independent of catalog)</h3><dl className="workbench-facts"><dt>Scene</dt><dd>{b.programScene?.title??'—'}</dd><dt>Decoded model</dt><dd>{currentModel}</dd><dt>Run UTC</dt><dd>{activeGrid&&recipe?.kind==='grid'?utc(recipe.frame.runTime):'—'}</dd><dt>Valid time</dt><dd>{activeGrid?time(payload?.time):'—'}</dd><dt>Status</dt><dd>{syn.snapshot.status}</dd></dl>
+ <small>Taking a scene uses its saved model setting. Use the model button after taking the forecast scene to explicitly switch providers.</small></section>
+ <section><h3>Published inventory</h3>{inventory?<><p>{inventory.data.frames.length} frames · checked {time(inventory.receivedAt)} · expires {time(inventory.expiresAt)}</p><p>Run: {utc(inventory.data.frames[0]?.runTime)}</p><label>Published valid time<select value={selected} onChange={e=>{setSelected(Number(e.target.value));setCheck(null);}} disabled={busy}>{inventory.data.frames.map((f,i)=><option key={f.key} value={i}>{f.forecastHour!==undefined?'F'+String(f.forecastHour).padStart(2,'0')+' · ':''}{utc(f.time)}</option>)}</select></label><h3>Required GRIB fields</h3><ul className="workbench-fields">{inventory.data.fields.map(([field,level])=><li key={field+level}>{field} · {level}</li>)}</ul><button disabled={busy||inventory.expiresAt<=Date.now()} onClick={()=>void run('inspect')}>Check selected frame index</button>{check&&<article className="workbench-result"><strong>{check.missing.length?'Missing required fields':'All required fields listed'}</strong><small>{utc(check.time)} · checked {time(check.checkedAt)}</small>{check.missing.map(field=><span key={field}>{field}</span>)}<small>Index availability does not prove successful numeric decoding.</small></article>}</>:<p>Run an on-demand check to inspect the provider’s published catalog. No background polling is added.</p>}</section></div>
+ <footer><small role="status">{message||'No catalog operation modifies the on-air map or downloaded weather data.'}</small><button onClick={close}>Close</button></footer></div></dialog>}</>;
+}

@@ -39,6 +39,8 @@ export interface Options {
   currentField: CurrentConditionField;
 }
 
+export interface RadarSiteHealth {id:string;layer:string|null;displayedTime:number|null;latestPublished:number|null;availableFrames:number;failure:string|null;paletteFallback:boolean}
+
 export interface Snapshot {
   status: Status;
   message: string;
@@ -50,6 +52,7 @@ export interface Snapshot {
   radarSites: RadarSite[];
   activeRadarIds: string[];
   primaryRadarId: string | null;
+  radarSiteHealth?: RadarSiteHealth[];
   radarPalette: 'custom'|'service'|'mosaic'|null;
 }
 
@@ -65,6 +68,7 @@ export const initialSnapshot = (): Snapshot => ({
   activeRadarIds: [],
   primaryRadarId: null,
   radarPalette: null,
+  radarSiteHealth: [],
 });
 
 export const defaultOptions = (): Options => ({

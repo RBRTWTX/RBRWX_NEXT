@@ -18,6 +18,7 @@ import {
   type Options,
   type Product,
   type RadarSite,
+  type RadarSiteHealth,
   type Snapshot,
 } from './model';
 import { ObservationsClient, usableObservation } from './observations';
@@ -323,7 +324,7 @@ export class CurrentWeatherController {
         const activeRadarIds = Array.isArray(state.activeRadarIds) ? state.activeRadarIds.filter((id): id is string => typeof id === 'string') : this.snapshot.activeRadarIds;
         const primaryRadarId = typeof state.primaryRadarId === 'string' ? state.primaryRadarId : activeRadarIds[0] ?? null;
         this.paletteFallback = state.paletteFallback === true;
-        this.emit({ times, selectedTime: this.requested, radarSites, activeRadarIds, primaryRadarId });
+        this.emit({ times, selectedTime: this.requested, radarSites, activeRadarIds, primaryRadarId,radarSiteHealth:Array.isArray(state.radarSiteHealth)?state.radarSiteHealth as RadarSiteHealth[]:[] });
         if(this.product==='radar')this.pollFrame();
       });
       this.interval = setInterval(() => this.pollFrame(), 500);

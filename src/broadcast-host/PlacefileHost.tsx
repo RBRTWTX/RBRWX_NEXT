@@ -15,7 +15,7 @@ import './placefiles.css';
 type Inspection={name:string;detail:string;coordinate:string};
 type Model={sources:OverlaySource[];statuses:Record<string,FeedStatus>;scene:string;sceneTitle:string;allowed:boolean;save:(s:OverlaySource[])=>boolean;refresh:(id:string)=>void;message:string;active:LayerSnapshot[];inspect:boolean;setInspect:(v:boolean)=>void;inspection:Inspection|null};
 const Context=createContext<Model|null>(null);
-const usePlacefiles=()=>{const v=useContext(Context);if(!v)throw Error('Placefile host missing');return v;};
+export const usePlacefiles=()=>{const v=useContext(Context);if(!v)throw Error('Placefile host missing');return v;};
 export function PlacefileHost({children}:{children:ReactNode}){
  const b=useBroadcast(),syn=useSynoptic(),forecast=useForecastGraphics(),qpf=useQpf(),weather=useCurrentWeather(),radar=useRadarOverlay(),map=syn.map,scene=b.programScene?.id??'',sceneTitle=b.programScene?.title??'No scene';
  const family=PRODUCTS.find(p=>p.id===syn.productId)?.family;

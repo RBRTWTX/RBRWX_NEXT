@@ -15,14 +15,14 @@
     "src/current-weather/EwxAlerts.tsx": "d1de1d9259f209887f0e90227b1f156b30371e8df420859f5379d1af282be10a",
     "src/current-weather/RadarScope1.pal": "c5584089eb0f62d2382e1ac8a58a0dabf43729b87fd3b178ed6037c776a1887b",
     "src/current-weather/TemperatureOverlay.tsx": "75844d0cb8c0a1340954cc27e27c5f03ea29511500dd4beaabb0581882387f39",
-    "src/current-weather/controller.ts": "99eb61640a7d184c59a219e773e2b2bf6efc5057686e9d0dc0b470dc5c74f6d0",
+    "src/current-weather/controller.ts": "37f4eaa7e177c672070ad19abcefe5a35798914533ffec7637bad91ca51da28a",
     "src/current-weather/ewx-alert-data.ts": "77d86725dd89fc1d15d521c0066dcddbd7d89137ddddd2f2b07638aa39a8fd4d",
     "src/current-weather/ewx-alerts.css": "d74ff894a1c261ce07de22c9fe509e40bc7cec65a53df85efc2167d77b187f0e",
     "src/current-weather/imagery-presentation.ts": "ad5ef81e7075a6ffcd7f5b18250c9e4ee32b5116f4e1d3e68a336dc8f648ca68",
-    "src/current-weather/model.ts": "4491ced24f95ec98dcb15d0626b83e629febf14a02b16bf9e334435acb0d332e",
+    "src/current-weather/model.ts": "ea2da276a76ac5c131cff518c3042c2d569918f160af2a5bdae543aef98b3b0e",
     "src/current-weather/observations.ts": "1fd36db6bcc25d86aa65e59d739088922dd2d5969c956cc8c1ecce3852853b94",
     "src/current-weather/palettes.json": "16cd9fed28d53dd8b028151f6767021f82b2fa4e1d6e68ab98a8e36833883a01",
-    "src/current-weather/public-imagery.ts": "6705f5aba230a62d65a33ffa1c15379e7cb642bec32d8cd0b35cd20768242bb3",
+    "src/current-weather/public-imagery.ts": "c0fb0e04d8a83240d0f5dbe20b3f79437df6d790db05d47689bd17584a8fba0c",
     "src/current-weather/weather.css": "780724b2ddb5ca6530574e98636321a2ae07cc39b303f889249e21847dbd7c55"
   }
 }

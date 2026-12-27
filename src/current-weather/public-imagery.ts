@@ -341,6 +341,7 @@ export class RadarImagery {
     this.currentLoadedTimeKey = runtime?.selected ?? this.mosaic?.currentLoadedTimeKey ?? null;
     this.listener?.({
       availableTimestamps: runtime?.times.filter(time => currentRadarTime(time)) ?? [], mrmsTimestamp: this.currentLoadedTimeKey,
+      radarSiteHealth: this.activeIds.map(id=>{const r=this.runtimes.get(id),times=r?.times.filter(t=>currentRadarTime(t))??[];return {id,layer:r?.layer??null,displayedTime:r?.activeLayer&&this.map.getLayer(r.activeLayer)?r.selected:null,latestPublished:times.length?Math.max(...times):null,availableFrames:times.length,failure:this.failures.get(id)??null,paletteFallback:this.paletteFallbackSites.has(id)};}),
       radarSites: this.sites, activeRadarIds: this.activeIds, primaryRadarId: primary, paletteFallback: primary ? this.paletteFallbackSites.has(primary) : false,
     });
   }

@@ -64,7 +64,7 @@ function prefixSvgIds(node:HTMLElement){
 }
 /** Snapshot the currently rendered geographic frame; do not touch the live map
  * camera, program dimensions, provider, title, or underlying scene document. */
-export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,mapDocument?:ExportMapDocument,asset?:{template:AssetTemplate;alert?:EwxAlert}|null):Promise<CapturedExport>{
+export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,mapDocument?:ExportMapDocument,asset?:{template:AssetTemplate;alert?:EwxAlert}|{template:AssetTemplate;alert?:EwxAlert}[]|null):Promise<CapturedExport>{
  const hasMap=!stage.querySelector('.operator-map-layer--behind-graphic');
  const bounds=stage.getBoundingClientRect();
  const clone=stage.cloneNode(true) as HTMLElement;
@@ -85,10 +85,11 @@ export async function captureExportSource(stage:HTMLElement,map:WeatherMap|null,
   copy.remove();
  }
  // Asset graphics are individually editable in Export Studio, not flattened into the map.
+ const activeAssets=Array.isArray(asset)?asset:asset?[asset]:[];
  const assetOriginals=[...stage.querySelectorAll<HTMLElement>('[data-asset-overlay]')],assetCopies=[...clone.querySelectorAll<HTMLElement>('[data-asset-overlay]')];
  for(const [i,node] of assetOriginals.entries()){
   const copy=assetCopies[i];if(!copy)continue;const r=node.getBoundingClientRect();
-  if(r.width&&r.height){const box=clampExportBox({x:(r.left-bounds.left)/bounds.width*100,y:(r.top-bounds.top)/bounds.height*100,w:r.width/bounds.width*100,h:r.height/bounds.height*100});Object.assign(copy.style,{position:'relative',inset:'auto',left:'0',top:'0',width:'100%',height:'100%'});passiveMarkup(copy);if(asset&&asset.template.id===node.dataset.assetOverlay){layers.push({...box,id:'asset-'+asset.template.id,name:asset.template.name,kind:'asset',assetTemplate:structuredClone(asset.template),assetAlert:asset.alert?structuredClone(asset.alert):undefined,assetImage:node.querySelector<HTMLImageElement>('.asset-card-image img')?.src??'',assetLayerImages:Object.fromEntries([...node.querySelectorAll<HTMLElement>('[data-asset-layer]')].map(el=>[el.dataset.assetLayer!,el.querySelector('img')?.src??''])),font:1});}else layers.push({...box,id:'asset-'+node.dataset.assetOverlay,name:node.dataset.assetName??'Asset graphic',kind:'markup',html:copy.outerHTML,font:1});}copy.remove();
+  if(r.width&&r.height){const box=clampExportBox({x:(r.left-bounds.left)/bounds.width*100,y:(r.top-bounds.top)/bounds.height*100,w:r.width/bounds.width*100,h:r.height/bounds.height*100});Object.assign(copy.style,{position:'relative',inset:'auto',left:'0',top:'0',width:'100%',height:'100%'});passiveMarkup(copy);const asset=activeAssets.find(a=>a.template.id===node.dataset.assetOverlay);if(asset){layers.push({...box,id:'asset-'+asset.template.id,name:asset.template.name,kind:'asset',assetTemplate:structuredClone(asset.template),assetAlert:asset.alert?structuredClone(asset.alert):undefined,assetImage:node.querySelector<HTMLImageElement>('.asset-card-image img')?.src??'',assetLayerImages:Object.fromEntries([...node.querySelectorAll<HTMLElement>('[data-asset-layer]')].map(el=>[el.dataset.assetLayer!,el.querySelector('img')?.src??''])),font:1});}else layers.push({...box,id:'asset-'+node.dataset.assetOverlay,name:node.dataset.assetName??'Asset graphic',kind:'markup',html:copy.outerHTML,font:1});}copy.remove();
  }
  clone.querySelectorAll('.asset-broadcast-layer').forEach(n=>n.remove());
  const attribution=stage.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim()??'';
